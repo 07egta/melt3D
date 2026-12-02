@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="docs/zenjyocon-2026/README.md">全情コン向け作品紹介・体験ガイド</a> ·
   <a href="#download">ダウンロード / Download</a> ·
   <a href="#features">機能 / Features</a> ·
   <a href="apps/meltcad/README.md">操作ガイド / Manual</a> ·
@@ -50,6 +51,14 @@ Melt 3D は、粘土のように形を組み合わせる自由なモデリング
 ## 実際の操作と作品 / Showcase
 
 <p align="center">
+  <a href="docs/zenjyocon-2026/README.md"><img src="docs/zenjyocon-2026/app-demo.gif" alt="Melt 3Dの操作画面で球と輪を重ね、接合部を調整する" width="880"></a>
+</p>
+
+*Melt 3Dの操作画面。球と輪を重ね、つなぎ目をなめらかに調整しています。[体験用モデルと作例](docs/zenjyocon-2026/README.md#try)*
+
+### 精密CADの作例 / SolidCraft
+
+<p align="center">
   <a href="docs/gallery/README.md"><img src="docs/screenshots/rover-build.gif" alt="Recorded SolidCraft parametric rover design replay" width="880"></a>
 </p>
 
@@ -59,9 +68,7 @@ Melt 3D は、粘土のように形を組み合わせる自由なモデリング
 | :---: | :---: | :---: |
 | <img src="assets/samples/exports/0.png" alt="SolidCraft sample plate" width="260"> | <img src="assets/samples/exports/2.png" alt="SolidCraft hinge assembly" width="260"> | <img src="assets/samples/exports/3.png" alt="SolidCraft plastic enclosure" width="260"> |
 
-**[作品ギャラリー / Full showcase](docs/gallery/README.md)** — 6種類の精密CAD作品、操作映像の出典、Melt 独自のキャプチャページ。
-
-**[Melt 独自の作品・操作GIF / Melt captures](docs/gallery/melt/README.md)**
+**[作品ギャラリー / Full showcase](docs/gallery/README.md)** · **[Melt の作例と体験用モデル](docs/zenjyocon-2026/README.md#try)**
 
 ## 作る流れ / Workflow
 
@@ -80,16 +87,16 @@ Melt 3D は、粘土のように形を組み合わせる自由なモデリング
 <a id="download"></a>
 ## ダウンロード / Download
 
-**[GitHub Releases から入手する](https://github.com/07egta/melt3D/releases)**
+**[公開配布版 0.1.0 のリリースページ](https://github.com/07egta/melt3D/releases/tag/melt3d-v0.1.0)** · [すべてのリリース](https://github.com/07egta/melt3D/releases)
 
-公開されているリリースの Assets から、お使いの OS に合うファイルを選んでください。配布状況はリリースごとに異なります。
+公開配布版と開発中のソースでは、機能と画面表示が異なる場合があります。
 
-| OS | 配布ファイルの目印 | 起動方法 |
+| OS | ダウンロード | 起動方法 |
 | :--- | :--- | :--- |
-| Windows (x64) | `windows-x64.zip` | 展開して `Melt3D.exe` |
-| macOS (Apple Silicon) | `macos-arm64.zip` | 展開してアプリを開く |
-| macOS (Intel) | `macos-intel.zip` | 展開してアプリを開く |
-| Linux (x64) | `linux-x64.tar.gz` | 展開して `./Melt3D` |
+| Windows (x64) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-windows-x64.zip) | 展開して `Melt3D.exe` |
+| macOS (Apple Silicon) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-macos-arm64.zip) | 展開してアプリを開く |
+| macOS (Intel) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-macos-intel.zip) | 展開してアプリを開く |
+| Linux (x64) | [tar.gz](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-linux-x64.tar.gz) | 展開して `./Melt3D` |
 
 > 個人開発の未署名アプリでは、OS の警告が表示される場合があります。入手元と内容を確認し、信頼できる場合のみ実行してください。
 
