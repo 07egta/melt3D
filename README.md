@@ -1,25 +1,147 @@
+<p align="center">
+  <img src="docs/branding/melt3d-hero.svg" width="100%" alt="Melt 3D — Shape freely. Build precisely.">
+</p>
+
 <h1 align="center">Melt 3D</h1>
 
 <p align="center">
-  <strong>やわらかい形を かんたんに作れる 3D モデリングアプリ</strong><br />
-  An easy 3D modeller where shapes melt into each other, with CAD-style dimensions and a full
-  precise-solid mode. Written in Rust. Free and open source (MIT OR Apache-2.0).
+  <strong>形は自由に。寸法は正確に。</strong><br>
+  Organic modeling meets dimensioned CAD — a free, open-source 3D modeling app written in Rust.
 </p>
 
+<p align="center">
+  <a href="https://github.com/07egta/melt3D/releases"><img alt="Download releases" src="https://img.shields.io/badge/Download-Releases-159b77?style=for-the-badge"></a>
+  <a href="LICENSE-MIT"><img alt="MIT or Apache 2.0" src="https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-344852?style=for-the-badge"></a>
+  <img alt="Written in Rust" src="https://img.shields.io/badge/Built%20with-Rust-b45c39?style=for-the-badge&logo=rust&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="#download">ダウンロード / Download</a> ·
+  <a href="#features">機能 / Features</a> ·
+  <a href="apps/meltcad/README.md">操作ガイド / Manual</a> ·
+  <a href="#english">English</a>
+</p>
+
+---
+
+## ひらめきから、実際に手に取れるものへ。
+
+Melt 3D は、粘土のように形を組み合わせる自由なモデリングと、寸法・スケッチで作る精密 CAD を一つのアプリから使えるようにしたプロジェクトです。キャラクター、インテリア、彫刻、試作品、3Dプリント用パーツなど、作りたいものに合わせてアプローチを選べます。
+
+<a id="features"></a>
+## 主な機能 / Features
+
+| **Melt — 自由な造形** | **SolidCraft — 精密な設計** |
+| :--- | :--- |
+| 形同士をなめらかに融合、くり抜き、交差、色塗り | 寸法拘束付きスケッチ、パラメトリックな設計履歴 |
+| 溶け具合やたれ方を調整、ねじり変形 | SolidCraft の作業画面で立体を設計 |
+| スケッチから押し出し、回転体、ロフト、スイープ、シェル | 確定した立体をメッシュとして Melt に取り込み |
+
+| 機能 | できること |
+| :--- | :--- |
+| **デザインライブラリ** | 動物、家具、乗り物、デザイナーズチェアなどを配置して編集 |
+| **マテリアル** | 色・金属感・透明感・発光・グラデーションを調整 |
+| **パターン** | ミラー、矩形・円形・パス上の配置、リンクコピー |
+| **3Dプリント支援** | メッシュの穴、肉厚、オーバーハング、体積などをチェック |
+| **アニメーション** | ポーズの補間、クレイアニメ風の動き、GIF書き出し |
+| **AI・自動化** | JSON コマンド、CLI、ローカル制御、MCP サーバー |
+| **表示品質** | GPU プレビュー、品質の自動調整、簡易 CPU 表示 |
+
+## 作る流れ / Workflow
+
+| 01 — MODEL | 02 — REFINE | 03 — EXPORT |
+| :--- | :--- | :--- |
+| 球・箱・スケッチなどから形を作る | メルトや寸法、色、質感で仕上げる | プリントチェックを行い、必要な形式で書き出す |
+| Start with a shape or sketch. | Blend, dimension and style it. | Check your model and export. |
+
+### 使い方のアイデア
+
+- **キャラクターやフィギュア** — 球などの形を組み合わせて、継ぎ目のなめらかな造形に。
+- **オリジナルの家具や花瓶** — 曲線、回転体、ねじり、マテリアルで自由にアレンジ。
+- **3Dプリンター用の試作品** — 寸法を指定して形を作り、書き出し前にメッシュを確認。
+- **プログラムによる造形** — JSON コマンドからモデルやアニメーションを生成。
+
+<a id="download"></a>
 ## ダウンロード / Download
 
-[Releases](https://github.com/07egta/melt3D/releases/latest) から、自分のパソコン用のファイルをダウンロードします。
-Download the file for your computer from [Releases](https://github.com/07egta/melt3D/releases/latest).
-Windows の「PCが保護されました」は、署名していない個人製作のアプリのときに出ます。信用できる場合だけ「詳細情報」→「実行」。
+**[GitHub Releases から入手する](https://github.com/07egta/melt3D/releases)**
 
-## できること / What it does
+公開されているリリースの Assets から、お使いの OS に合うファイルを選んでください。配布状況はリリースごとに異なります。
 
-- 形どうしが とけて くっつく（Melt）、小さい形で くり抜く
-- 絵をかいて押し出す（スケッチ → 押し出し）、曲線とパイプ、アニメーション
-- 色・つや（ざいしつ）、STL / 3MF / OBJ / PLY / GLB への書き出し（3D プリント向けの点検つき）
-- **SolidCraft モード**: 拘束つきスケッチとパラメトリックな履歴を持つ精密な立体作りを、そのまま使えます。作った立体は Melt に取り込めます
+| OS | 配布ファイルの目印 | 起動方法 |
+| :--- | :--- | :--- |
+| Windows (x64) | `windows-x64.zip` | 展開して `Melt3D.exe` |
+| macOS (Apple Silicon) | `macos-arm64.zip` | 展開してアプリを開く |
+| macOS (Intel) | `macos-intel.zip` | 展開してアプリを開く |
+| Linux (x64) | `linux-x64.tar.gz` | 展開して `./Melt3D` |
 
-操作の説明は [apps/meltcad/README.md](apps/meltcad/README.md)。
+> 個人開発の未署名アプリでは、OS の警告が表示される場合があります。入手元と内容を確認し、信頼できる場合のみ実行してください。
+
+### はじめの一歩
+
+1. アプリを起動する。
+2. 形のボタンを使って、球や箱を追加する。
+3. 「メルト」タブで形の溶け合い方を変更する。
+4. Ctrl+S（Mac は Cmd+S）で保存し、「書き出し」から出力する。
+
+初回の箱づくりガイドや、F / F1 キーによる検索・操作一覧も利用できます。詳しくは **[操作マニュアル](apps/meltcad/README.md)** へ。
+
+## ファイル形式 / File formats
+
+| 用途 | 形式 |
+| :--- | :--- |
+| Melt 3D の作品 | `.meltcad`（旧 `.yura` にも対応） |
+| SolidCraft の精密設計 | `.solidcraft` |
+| メッシュ入出力 | STL / 3MF / OBJ / PLY / GLB |
+| 画像・アニメーションの書き出し | PNG / GIF |
+| ベクター画像の読み込み | SVG |
+
+3MF / OBJ / PLY / GLB の書き出しでは色の保持にも対応します（読み込みや材質の対応範囲は形式により異なります）。
+
+## 開発者向け / Build from source
+
+Rust のツールチェーンと各 OS のビルド依存関係を用意してください。
+
+```sh
+git clone https://github.com/07egta/melt3D.git
+cd melt3D
+cargo run --release -p meltcad
+```
+
+主な実装は `apps/meltcad/` にあります。Rust、egui / eframe、wgpu を使用し、精密設計には SolidCraft のコードを利用しています。
+
+### AI とプログラムから操作
+
+```sh
+cargo run --release -p meltcad -- --mcp
+```
+
+MCP に対応したクライアントから造形コマンドを実行したり、画像を取得したりできます。JSON スクリプトでの一括処理にも対応しています。[コマンドとローカル制御の説明](apps/meltcad/README.md)を参照してください。
+
+## 開発状況と注意点 / Project status
+
+Melt 3D は開発中のプロジェクトです。OS・GPU・ドライバーによって動作や速度が異なります。精密 CAD から Melt に取り込む際には近似変換を行うため、元の設計履歴は Melt の作品ファイルには引き継がれません。精密な寸法を維持したい場合は SolidCraft の設計ファイルも別途保存してください。3Dプリント前にはスライサーで形状を確認することをおすすめします。
+
+<a id="english"></a>
+## English
+
+**Melt 3D is a free, open-source desktop modeler for creative shapes and practical designs.** Blend primitives into organic forms, sketch and extrude geometry, add materials, create patterns and animations, or switch to the integrated SolidCraft workspace for dimensioned parametric modeling.
+
+- Organic blending, subtraction, intersection and painting.
+- Sketches, extrusions, revolves, lofts, sweeps and shells.
+- Mesh export to STL, 3MF, OBJ, PLY and GLB, with printability checks.
+- JSON scripting and MCP for programmatic modeling.
+- Rust + egui + wgpu, with adjustable display quality.
+
+[Get the app](https://github.com/07egta/melt3D/releases) · [User manual](apps/meltcad/README.md) · [Report a bug](https://github.com/07egta/melt3D/issues)
+
+This project is under active development. SolidCraft designs are converted to approximate geometry when imported into Melt; keep the original `.solidcraft` files to preserve parametric history. Hardware support and release availability may vary.
+
+## 参加する / Contributing
+
+不具合報告、機能提案、改善の Pull Request を歓迎します。困ったときは [Issues](https://github.com/07egta/melt3D/issues) で、OS・GPU・再現手順・ログなどを共有してください（個人情報や機密データは除いてください）。
+
+気に入ったら GitHub の **Star** で応援してもらえるとうれしいです。
 
 ## 土台にしているもの / Built on SolidCraft
 
@@ -46,3 +168,7 @@ SolidCraft の README は [docs/SOLIDCRAFT-UPSTREAM-README.md](docs/SOLIDCRAFT-U
 - 問題に気づいたら（権利に関するものも）、[Issues](https://github.com/07egta/melt3D/issues) に書いてください。すぐ直します。
 
 *This is not legal advice.*
+
+---
+
+<p align="center"><sub>Header artwork: original conceptual illustration for Melt 3D, not an application screenshot.</sub></p>
