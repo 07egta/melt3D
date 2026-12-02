@@ -47,6 +47,22 @@ Melt 3D は、粘土のように形を組み合わせる自由なモデリング
 | **AI・自動化** | JSON コマンド、CLI、ローカル制御、MCP サーバー |
 | **表示品質** | GPU プレビュー、品質の自動調整、簡易 CPU 表示 |
 
+## 実際の操作と作品 / Showcase
+
+<p align="center">
+  <a href="docs/gallery/README.md"><img src="docs/screenshots/rover-build.gif" alt="Recorded SolidCraft parametric rover design replay" width="880"></a>
+</p>
+
+*精密CADの統合元 SolidCraft 0.22.1 の実際の操作映像（15倍速）。SELENE rover のモデルは [0xlillith](https://github.com/0xlillith/solidcraft-rover) 作、録画は SolidCraft contributors。Melt 独自の画面ではありません。*
+
+| Sample plate | Hinge assembly | Plastic enclosure |
+| :---: | :---: | :---: |
+| <img src="assets/samples/exports/0.png" alt="SolidCraft sample plate" width="260"> | <img src="assets/samples/exports/2.png" alt="SolidCraft hinge assembly" width="260"> | <img src="assets/samples/exports/3.png" alt="SolidCraft plastic enclosure" width="260"> |
+
+**[作品ギャラリー / Full showcase](docs/gallery/README.md)** — 6種類の精密CAD作品、操作映像の出典、Melt 独自のキャプチャページ。
+
+**[Melt 独自の作品・操作GIF / Melt captures](docs/gallery/melt/README.md)**
+
 ## 作る流れ / Workflow
 
 | 01 — MODEL | 02 — REFINE | 03 — EXPORT |
