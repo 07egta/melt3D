@@ -22,9 +22,10 @@ All six thumbnails are original SolidCraft procedural samples, rendered using th
 
 ## Organic modeling — Melt
 
-Melt's own model library contains editable shapes, characters, furniture and more. Actual screenshots and GIFs from Melt's own renderer are kept separate from the upstream examples.
+Melt's own model library contains editable shapes, characters, furniture and more.
 
-- [Melt capture gallery and reproduction guide](melt/README.md)
+- [Melt の操作GIF・ライブラリ作例・体験用モデル](../zenjyocon-2026/README.md)
+- [Automated capture and reproduction guide](melt/README.md)
 - [Melt model library](../../apps/meltcad/library/README.md)
 - [Organic vase](../../apps/meltcad/ORGANIC_VASE.md) · [Organic blob](../../apps/meltcad/ORGANIC_BLOB.md) · [Smooth Fusion](../../apps/meltcad/SMOOTH_FUSION.md)
 

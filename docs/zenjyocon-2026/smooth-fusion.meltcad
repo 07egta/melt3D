@@ -1,0 +1,156 @@
+{
+  "groups": [
+    {
+      "name": "Smooth Fusion",
+      "op": "Add",
+      "blend": 0.0,
+      "visible": true,
+      "shapes": [
+        {
+          "name": "Mint",
+          "kind": "Sphere",
+          "size": [
+            26,
+            1,
+            1
+          ],
+          "round": 0.0,
+          "pos": [
+            -14,
+            0,
+            26
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "op": "Add",
+          "blend": 15,
+          "material": {
+            "color": [
+              0.15,
+              0.8,
+              0.65
+            ],
+            "roughness": 0.5,
+            "metallic": 0.0,
+            "glow": 0.0,
+            "glass": 0.0,
+            "iridescence": 0.0,
+            "coat": 0.0,
+            "translucency": 0.0
+          },
+          "visible": true,
+          "outline": [
+            [
+              -15,
+              -15
+            ],
+            [
+              15,
+              -15
+            ],
+            [
+              15,
+              15
+            ],
+            [
+              -15,
+              15
+            ]
+          ],
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "outline2": [],
+          "shell": 0.0
+        },
+        {
+          "name": "Blue",
+          "kind": "Sphere",
+          "size": [
+            24,
+            1,
+            1
+          ],
+          "round": 0.0,
+          "pos": [
+            22,
+            0,
+            24
+          ],
+          "rot": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "op": "Add",
+          "blend": 15,
+          "material": {
+            "color": [
+              0.2,
+              0.55,
+              0.95
+            ],
+            "roughness": 0.5,
+            "metallic": 0.0,
+            "glow": 0.0,
+            "glass": 0.0,
+            "iridescence": 0.0,
+            "coat": 0.0,
+            "translucency": 0.0
+          },
+          "visible": true,
+          "outline": [
+            [
+              -15,
+              -15
+            ],
+            [
+              15,
+              -15
+            ],
+            [
+              15,
+              15
+            ],
+            [
+              -15,
+              15
+            ]
+          ],
+          "params": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "path": [],
+          "outline2": [],
+          "shell": 0.0
+        }
+      ]
+    }
+  ],
+  "melt": {
+    "mode": "Smooth",
+    "amount": 1.5,
+    "drip": 0.0,
+    "ripple": 1.0
+  }
+}
