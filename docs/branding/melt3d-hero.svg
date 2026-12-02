@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" role="img" aria-labelledby="title desc">
+<title id="title">Melt 3D — Shape freely. Build precisely.</title>
+<desc id="desc">An original abstract illustration of flowing organic volumes and precise CAD geometry, not an application screenshot.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101e26"/><stop offset="1" stop-color="#081014"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#3ae3b4" stop-opacity=".19"/><stop offset="1" stop-color="#3ae3b4" stop-opacity="0"/></radialGradient>
+  <linearGradient id="melt" x1=".12" y1="0" x2=".8" y2="1"><stop stop-color="#d4fff0"/><stop offset=".28" stop-color="#67efbb"/><stop offset=".65" stop-color="#10ab95"/><stop offset="1" stop-color="#09615e"/></linearGradient>
+  <linearGradient id="side" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#407478"/><stop offset="1" stop-color="#142f37"/></linearGradient>
+  <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#95e7d5" stroke-opacity=".065"/></pattern>
+</defs>
+<rect width="1200" height="500" rx="26" fill="url(#bg)"/>
+<rect x="1" y="1" width="1198" height="498" rx="25" fill="none" stroke="#47645e"/>
+<rect x="624" y="1" width="575" height="498" rx="25" fill="url(#grid)"/>
+<ellipse cx="941" cy="238" rx="287" ry="250" fill="url(#glow)"/>
+<g font-family="Arial, Helvetica, sans-serif">
+  <g transform="translate(57 47)"><rect width="222" height="31" rx="15.5" fill="#153932" stroke="#367660"/><circle cx="16" cy="15.5" r="4" fill="#71f2bc"/><text x="30" y="20.5" font-size="12" font-weight="700" letter-spacing="1.8" fill="#a8f4d6">OPEN SOURCE  /  RUST</text></g>
+  <text x="55" y="192" font-size="103" font-weight="800" letter-spacing="-5" fill="#f3f8f5">Melt<tspan fill="#76eab9"> 3D</tspan></text>
+  <text x="60" y="255" font-size="33" font-weight="700" fill="#e7f7ee" letter-spacing="-.8">Shape freely.</text>
+  <text x="60" y="295" font-size="33" font-weight="700" fill="#e7f7ee" letter-spacing="-.8">Build precisely.</text>
+  <text x="62" y="344" font-size="18" fill="#afc8c3">Organic modeling meets dimensioned CAD.</text>
+  <path d="M60 381H555" stroke="#52736d" stroke-opacity=".65"/>
+  <g font-size="13" font-weight="700" letter-spacing="1.3" fill="#a3c8bc"><text x="60" y="414">MODEL</text><text x="188" y="414">REFINE</text><text x="322" y="414">PRINT</text><text x="449" y="414">AUTOMATE</text></g>
+  <g fill="#76eab9"><circle cx="156" cy="409" r="2.5"/><circle cx="288" cy="409" r="2.5"/><circle cx="413" cy="409" r="2.5"/></g>
+</g>
+<g transform="translate(658 64)">
+  <ellipse cx="264" cy="350" rx="223" ry="54" fill="#061013" opacity=".7"/>
+  <g stroke="#6fa99c" stroke-width="1" stroke-opacity=".25" fill="none">
+    <path d="M29 349L252 253 490 345 266 445Z M62 335L300 430 M103 317L341 412 M147 298L385 394 M190 280L428 375 M69 365L290 270 M110 382L331 286 M150 399L372 302 M190 416L414 319"/>
+    <ellipse cx="264" cy="350" rx="223" ry="54" stroke-dasharray="5 8"/>
+  </g>
+  <g stroke-linejoin="round">
+    <path d="M287 213L402 163 476 198 361 251Z" fill="#5f9a94" stroke="#a3ddcb" stroke-width="1.5"/>
+    <path d="M287 213L361 251V349L287 310Z" fill="url(#side)" stroke="#8bd0c1" stroke-width="1.5"/>
+    <path d="M361 251L476 198V295L361 349Z" fill="#254b51" stroke="#8bd0c1" stroke-width="1.5"/>
+    <ellipse cx="381" cy="207" rx="32" ry="14" transform="rotate(-6 381 207)" fill="#0d2428" stroke="#c0e9dc" stroke-width="1.5"/>
+    <path d="M287 323V374M476 307V374M287 365H476" fill="none" stroke="#9eeed2" stroke-opacity=".75" stroke-width="1.2"/>
+    <path d="M287 365l8-4v8z M476 365l-8-4v8z" fill="#9eeed2"/>
+    <rect x="351" y="356" width="61" height="20" rx="4" fill="#112c2d"/>
+    <text x="381.5" y="370" text-anchor="middle" fill="#b9f5df" font-size="11" font-family="monospace">40 mm</text>
+  </g>
+  <path d="M110 130C63 121 25 158 30 210c4 48 35 62 63 84 29 24 26 51 72 59 39 7 70-14 83-47 13-36 10-55 45-67 38-14 77-35 73-82-3-44-38-79-82-75-41 4-48 39-81 55-29 13-49-1-93-7Z" fill="url(#melt)" stroke="#b7fbe3" stroke-width="1.4"/>
+  <path d="M60 193C78 153 115 153 148 174S216 207 255 163 306 108 333 146" fill="none" stroke="#e5fff2" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+  <path d="M61 261C90 247 109 264 130 284s53 33 78 4M94 315C127 329 153 342 185 331" fill="none" stroke="#054f51" stroke-opacity=".5" stroke-width="1.8"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="11" letter-spacing="1.4" fill="#a3d9c9">
+    <path d="M93 116V78H43" stroke="#a3d9c9" fill="none" stroke-opacity=".75"/><circle cx="93" cy="116" r="3" fill="#c3f6dd"/><text x="43" y="68">ORGANIC</text>
+    <path d="M440 165V94H478" stroke="#a3d9c9" fill="none" stroke-opacity=".75"/><circle cx="440" cy="165" r="3" fill="#c3f6dd"/><text x="478" y="85" text-anchor="end">PRECISE</text>
+  </g>
+</g>
+</svg>
