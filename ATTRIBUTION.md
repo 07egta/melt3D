@@ -14,7 +14,7 @@ Editable drawing code, native projects and shipped exports are collected under `
 
 | File | Author | Source | Licence |
 |---|---|---|---|
-| docs/branding/melt3d-hero.svg | Melt 3D contributors (AI-assisted) | original abstract project banner; no external artwork or application screenshots | MIT OR Apache-2.0 |
+| docs/branding/melt3d-hero.svg | owner (07egta; loop mark), Melt 3D contributors (AI-assisted banner) | original abstract project banner incorporating the existing Melt3D loop mark from apps/meltcad/assets/logo/melt3d-mark.svg; no external artwork or application screenshots | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/melt3d-mark.svg | owner (07egta) | the owner's Melt3D loop-mark artwork, outline redrawn with smooth curves; original, no third-party material | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/melt3d-icon.svg | owner (07egta) | the owner's Melt3D app icon (white mark on black rounded square), from the same artwork | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/icon-128.rgba | owner (07egta) | raw 128x128 RGBA raster of melt3d-icon.svg | MIT OR Apache-2.0 |
