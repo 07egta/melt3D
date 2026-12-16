@@ -22,6 +22,7 @@ Editable drawing code, native projects and shipped exports are collected under `
 | apps/meltcad/assets/logo/melt3d-mark.svg | owner (07egta) | the owner's Melt3D loop-mark artwork, outline redrawn with smooth curves; original, no third-party material | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/melt3d-icon.svg | owner (07egta) | the owner's Melt3D app icon (white mark on black rounded square), from the same artwork | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/icon-128.rgba | owner (07egta) | raw 128x128 RGBA raster of melt3d-icon.svg | MIT OR Apache-2.0 |
+| apps/meltcad/assets/logo/icon-1024.png | owner (07egta) | 1024x1024 PNG raster of melt3d-icon.svg, used for the macOS AppIcon.icns | MIT OR Apache-2.0 |
 | apps/meltcad/assets/logo/mark-192x131.a8 | owner (07egta) | raw 192x131 alpha map of melt3d-mark.svg | MIT OR Apache-2.0 |
 | assets/render/catalog/capabilities.json | SolidCraft contributors | Byte-identical runtime export of docs/render-materials/capabilities.json; generated and checked by tools/render-library/generate.py | MIT OR Apache-2.0 |
 | assets/render/catalog/environments.json | SolidCraft contributors | Byte-identical runtime export of docs/render-materials/environments.json; generated and checked by tools/render-library/generate.py | MIT OR Apache-2.0 |

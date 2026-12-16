@@ -87,16 +87,15 @@ Melt 3D は、粘土のように形を組み合わせる自由なモデリング
 <a id="download"></a>
 ## ダウンロード / Download
 
-**[公開配布版 0.1.0 のリリースページ](https://github.com/07egta/melt3D/releases/tag/melt3d-v0.1.0)** · [すべてのリリース](https://github.com/07egta/melt3D/releases)
+**[最新版のダウンロード](https://github.com/07egta/melt3D/releases/latest)** · [すべてのリリース](https://github.com/07egta/melt3D/releases)
 
 公開配布版と開発中のソースでは、機能と画面表示が異なる場合があります。
 
 | OS | ダウンロード | 起動方法 |
 | :--- | :--- | :--- |
-| Windows (x64) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-windows-x64.zip) | 展開して `Melt3D.exe` |
-| macOS (Apple Silicon) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-macos-arm64.zip) | 展開してアプリを開く |
-| macOS (Intel) | [ZIP](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-macos-intel.zip) | 展開してアプリを開く |
-| Linux (x64) | [tar.gz](https://github.com/07egta/melt3D/releases/download/melt3d-v0.1.0/Melt3D-0.1.0-linux-x64.tar.gz) | 展開して `./Melt3D` |
+| Windows (x64) | [ZIP](https://github.com/07egta/melt3D/releases/latest/download/Melt3D-windows-x64.zip) | 展開して `Melt3D.exe` |
+| macOS (Apple Silicon / Intel) | [ZIP](https://github.com/07egta/melt3D/releases/latest/download/Melt3D-macos-universal.zip) | 展開して「Melt 3D」をアプリケーションへ（初回は右クリック →「開く」） |
+| Linux (x64) | [tar.gz](https://github.com/07egta/melt3D/releases/latest/download/Melt3D-linux-x64.tar.gz) | 展開して `./Melt3D` |
 
 > 個人開発の未署名アプリでは、OS の警告が表示される場合があります。入手元と内容を確認し、信頼できる場合のみ実行してください。
 
