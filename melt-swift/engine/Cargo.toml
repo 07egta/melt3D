@@ -1,0 +1,20 @@
+[package]
+name = "melt-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "The heavy sums of Melt 3D Swift: turns a scene into triangles, eight points at a time."
+publish = false
+
+[lib]
+name = "melt_engine"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# not a member of the repository's Rust workspace: it has no dependencies and builds on its own
+[workspace]
