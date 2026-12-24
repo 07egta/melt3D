@@ -5,7 +5,7 @@ SolidCraftとRust版のコードは使わない。
 
 ## 開き方
 Macに `Melt.swiftpm` をコピーし、Xcode 27以降かSwift Playground 4.7以降で開く。
-最初は球が2つ並び、Meltを動かしても見た目は変わらない。課題1を解くと溶け始める。
+最初は球と輪が並び、Meltを動かしても見た目は変わらない。課題1を解くと溶け始める。
 
 ## 本人が書く部分
 
@@ -19,8 +19,9 @@ Macに `Melt.swiftpm` をコピーし、Xcode 27以降かSwift Playground 4.7以
 できた目安：Meltが0なら折れ目が残り、上げるほど首が太くなる。
 調べる言葉：smooth minimum、signed distance function
 
-### 課題2：輪を加える（`MeltShader.swift`）
-輪の距離の関数を書き、右の球と置き換える。まず輪の断面を2次元で考える。
+### 課題2：輪を自分のものにする（`MeltShader.swift` の `ring`）
+輪はAIが実装済み（`AI_USAGE.md` に記録）。断面の図を描いて式を説明できるようにし、
+大きさ、太さ、組み合わせる形を自分で決めて変える。
 
 ### 課題3：3分の体験にする（`ContentView.swift`）
 案：近づける → 溶かす → なぜ溶けるかを見る。

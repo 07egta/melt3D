@@ -9,7 +9,7 @@ struct ContentView: View {
 
             MeltView(scene: scene)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
-                .accessibilityLabel("Two 3D shapes side by side")
+                .accessibilityLabel("A 3D sphere next to a 3D ring")
 
             LabeledContent("Distance") {
                 Slider(value: $scene.distance, in: 0...2.5)

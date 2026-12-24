@@ -16,7 +16,12 @@ float sphere(float3 p, float radius) {
     return length(p) - radius;
 }
 
-// TASK 2: write the signed distance of a ring (torus) here.
+// A ring facing the viewer. First measure how far p is from the circle that
+// runs through the middle of the tube, then subtract the tube's thickness.
+float ring(float3 p, float radius, float thickness) {
+    float2 toCircle = float2(length(p.xy) - radius, p.z);
+    return length(toCircle) - thickness;
+}
 
 // TASK 1: make the two shapes melt together.
 // `a` and `b` are the distances to each shape. `k` is the melt amount.
@@ -28,7 +33,7 @@ float meltTogether(float a, float b, float k) {
 float sceneDistance(float3 p, constant Uniforms &u) {
     float3 offset = float3(u.distance * 0.5, 0.0, 0.0);
     float left = sphere(p + offset, 0.8);
-    float right = sphere(p - offset, 0.8);
+    float right = ring(p - offset, 0.58, 0.22);
     return meltTogether(left, right, u.melt);
 }
 
