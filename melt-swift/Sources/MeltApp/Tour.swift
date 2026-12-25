@@ -1,6 +1,5 @@
 // The tutorial: five things to do with one's own hands. A second pointer shows each movement until it is done.
 import SwiftUI
-import AppKit
 import MeltCore
 import simd
 
@@ -15,8 +14,8 @@ final class Tour: ObservableObject {
     @Published private(set) var praised = false
     private weak var model: AppModel?
     private var mark = Mark()
-    private var views: [Spot: WeakView] = [:]
-    private struct WeakView { weak var view: NSView? }
+    private var views: [Spot: [WeakView]] = [:]
+    private struct WeakView { weak var view: PlatformView? }
 
     var running: Bool { step != nil }
     static let practiced = "tourDone"
@@ -71,12 +70,19 @@ final class Tour: ObservableObject {
 
     // MARK: where things are
 
-    func place(_ spot: Spot, _ view: NSView) { views[spot] = WeakView(view: view) }
+    /// Another layout of the window brings another view for the same spot; the one that is on screen counts.
+    func place(_ spot: Spot, _ view: PlatformView) {
+        views[spot] = (views[spot] ?? []).filter { $0.view != nil && $0.view !== view } + [WeakView(view: view)]
+    }
     /// In points from the top left of the 3D view, which fills the window.
     func frame(_ spot: Spot) -> CGRect? {
-        guard let v = views[spot]?.view, v.window != nil, let all = model?.viewport else { return nil }
+        guard let all = model?.viewport, let v = views[spot]?.last(where: { $0.view?.window != nil })?.view else { return nil }
         let r = v.convert(v.bounds, to: all)
+        #if os(macOS)
         return CGRect(x: r.minX, y: all.bounds.height - r.maxY, width: r.width, height: r.height)
+        #else
+        return r
+        #endif
     }
     /// The way the pointer has to go in this step.
     func path(_ size: CGSize) -> (from: CGPoint, to: CGPoint)? {
@@ -87,8 +93,8 @@ final class Tour: ObservableObject {
         case .add: return frame(.tile).map { r in let c = CGPoint(x: r.midX, y: r.midY - 4); return (c, c) }
         case .melt:
             guard let r = frame(.melt) else { return nil }
-            let x = r.minX + 15 + (r.width - 30) * CGFloat(min(e.scene.melt.amount / 3, 1))
-            return (CGPoint(x: x, y: r.midY), CGPoint(x: min(x + r.width * 0.45, r.maxX - 15), y: r.midY))
+            let knob = pt(30), x = r.minX + knob / 2 + (r.width - knob) * CGFloat(min(e.scene.melt.amount / 3, 1))
+            return (CGPoint(x: x, y: r.midY), CGPoint(x: min(x + r.width * 0.45, r.maxX - knob / 2), y: r.midY))
         case .move:
             guard let ball = e.allShapes.last, let box = e.allShapes.first else { return nil }
             let way = box.pos - ball.pos, i = abs(way.x) >= abs(way.y) ? 0 : 1, cam = model.camera
@@ -101,17 +107,26 @@ final class Tour: ObservableObject {
             }
             guard let a = cam.project(ball.pos, size: size), let b = cam.project(ball.pos + way * V3(0.45, 0.45, 0), size: size) else { return nil }
             return (a, b)
+        case .look where Device.touch:
+            guard let r = model.viewport?.practiceRoom else { return nil }
+            return (CGPoint(x: r.midX + min(r.width * 0.36, 150), y: r.maxY - 34), CGPoint(x: r.midX - min(r.width * 0.36, 150), y: r.maxY - 48))
         case .look: return (CGPoint(x: size.width * 0.72, y: size.height * 0.36), CGPoint(x: size.width * 0.52, y: size.height * 0.33))
         }
     }
 }
 
 /// Tells the tutorial where a control is.
-struct TourSpot: NSViewRepresentable {
+struct TourSpot: PlatformViewRepresentable {
     let tour: Tour
     let spot: Tour.Spot
-    func makeNSView(context: Context) -> NSView { let v = NSView(); tour.place(spot, v); return v }
+    private func make() -> PlatformView { let v = PlatformView(); tour.place(spot, v); return v }
+    #if os(macOS)
+    func makeNSView(context: Context) -> NSView { make() }
     func updateNSView(_ v: NSView, context: Context) { tour.place(spot, v) }
+    #else
+    func makeUIView(context: Context) -> UIView { make() }
+    func updateUIView(_ v: UIView, context: Context) { tour.place(spot, v) }
+    #endif
 }
 
 struct TourView: View {
@@ -128,7 +143,8 @@ struct TourView: View {
                         TourWelcome(model: model, tour: tour).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         if !tour.praised { ghost(geo.size) }
-                        card(step).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place(step).0).offset(place(step).1)
+                        let (side, off) = place(step, geo.size)
+                        card(step).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side).offset(off)
                     }
                 }
                 .transition(.opacity)
@@ -138,13 +154,16 @@ struct TourView: View {
     }
 
     /// How far down the card at the top reaches.
-    static let bottom: CGFloat = 244
+    static let bottom: CGFloat = Device.touch ? 300 : 244
     /// Beside what the step is about, never on top of it.
-    private func place(_ s: Tour.Step) -> (Alignment, CGSize) {
+    private func place(_ s: Tour.Step, _ size: CGSize) -> (Alignment, CGSize) {
+        // below the buttons at the top
+        let top = max(model.viewport?.safeAreaInsets.top ?? 0, 52), room = Layout.room(size.width)
         switch s {
-        case .add: return (.topLeading, CGSize(width: 214 + Layout.margin + 6, height: (tour.frame(.tile)?.minY ?? 100) - 20))
-        case .save: return (.topTrailing, CGSize(width: 0, height: 52))
-        default: return (.top, CGSize(width: 0, height: 52))
+        case .add where room != .compact:
+            return (.topLeading, CGSize(width: (room == .wide ? Layout.side : Layout.strip) + Layout.margin + 6, height: (tour.frame(.tile)?.minY ?? 100) - 20))
+        case .save where room != .compact: return (.topTrailing, CGSize(width: 0, height: top))
+        default: return (.top, CGSize(width: 0, height: top))
         }
     }
 
@@ -197,11 +216,19 @@ struct TourView: View {
                             .frame(width: 34, height: 34).scaleEffect(down ? 1 : 0.4).position(x: p.x + off.x, y: p.y + off.y)
                             .animation(.easeOut(duration: 0.16), value: down)
                     }
+                    #if os(macOS)
                     // scrolling leaves the pointer where it is
                     if !fingers { Image(nsImage: NSCursor.arrow.image).resizable().aspectRatio(contentMode: .fit).frame(height: 38)
                         .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
                         .scaleEffect(down ? 0.88 : 1, anchor: .topLeading)
                         .offset(x: p.x - 8, y: p.y - 6) }
+                    #else
+                    // a hand, its fingertip on the spot
+                    if !fingers { Image(systemName: "hand.point.up.left.fill").font(.system(size: 40)).foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+                        .scaleEffect(down ? 0.88 : 1, anchor: .topLeading)
+                        .offset(x: p.x - 6, y: p.y - 2) }
+                    #endif
                 }
                 .opacity(seen)
             }
@@ -247,7 +274,7 @@ struct TourView: View {
             }
         }
         .padding(16)
-        .frame(width: 344)
+        .frame(maxWidth: pt(344))
         .card(22)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: tour.praised)
     }
@@ -261,7 +288,7 @@ struct PlainPill: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(Theme.text(13)).foregroundStyle(strong ? Theme.onInk : Theme.ink)
-                .padding(.horizontal, 15).frame(height: 32)
+                .padding(.horizontal, 15).frame(height: Device.touch ? 44 : 32)
                 .background(strong ? Theme.ink.opacity(over ? 0.85 : 1) : over ? Theme.track : Theme.well, in: Capsule())
                 .contentShape(Capsule())
         }
@@ -277,20 +304,20 @@ private struct TourWelcome: View {
         VStack(spacing: 16) {
             WelcomePicture().frame(width: 230, height: 150)
             Text(Str.tourWelcome).font(Theme.title(23)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(Str.tourWelcomeText).font(Theme.text(14)).foregroundStyle(Theme.soft).multilineTextAlignment(.center).lineSpacing(4).frame(width: 380)
+            Text(Str.tourWelcomeText).font(Theme.text(14)).foregroundStyle(Theme.soft).multilineTextAlignment(.center).lineSpacing(4).frame(maxWidth: pt(380))
                 .fixedSize(horizontal: false, vertical: true)
             // the first thing somebody may need, so it is here and not in a menu
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
                 ForEach(Language.allCases) { l in
                     let on = Str.language == l
                     Button { model.setLanguage(l) } label: {
-                        Text(l.name).font(.system(size: 12.5, weight: .medium, design: .rounded)).foregroundStyle(on ? Theme.ink : Theme.soft).frame(maxWidth: .infinity).frame(height: 28)
+                        Text(l.name).font(.system(size: Theme.letters(12.5), weight: .medium, design: .rounded)).foregroundStyle(on ? Theme.ink : Theme.soft).frame(maxWidth: .infinity).frame(height: Device.touch ? 42 : 28)
                     }
                     .buttonStyle(SoftButton(radius: 9, on: on))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .frame(width: 400)
+            .frame(maxWidth: pt(400))
             HStack(spacing: 10) {
                 PlainPill(title: Str.tourSkip) { model.endTour() }
                 PlainPill(title: Str.tourStart, strong: true) { tour.next() }.keyboardShortcut(.defaultAction)
@@ -299,6 +326,7 @@ private struct TourWelcome: View {
         }
         .padding(30)
         .card(30)
+        .padding(.horizontal, Layout.margin)
     }
 }
 
@@ -306,6 +334,6 @@ private struct TourWelcome: View {
 private struct WelcomePicture: View {
     @ObservedObject private var art = ShapeArt.shared
     var body: some View {
-        if let i = art.hero() { Image(nsImage: i).resizable().interpolation(.high).aspectRatio(contentMode: .fit) } else { Color.clear }
+        if let i = art.hero() { Image(platform: i).resizable().interpolation(.high).aspectRatio(contentMode: .fit) } else { Color.clear }
     }
 }

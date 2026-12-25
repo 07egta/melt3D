@@ -1,3 +1,4 @@
+#if os(macOS)
 // Works the real window with made-up mouse events and checks what happens. The window stays off screen,
 // so this can run while somebody uses the Mac.
 import AppKit
@@ -743,3 +744,4 @@ enum Drive {
         }
     }
 }
+#endif

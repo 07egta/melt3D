@@ -1,6 +1,5 @@
 // Ready-made models: found on disk, searched, and shown with small pictures.
 import SwiftUI
-import AppKit
 import MeltCore
 
 struct LibraryItem: Identifiable {
@@ -81,7 +80,7 @@ enum Library {
 
 /// Renders pictures one at a time in the background, only for the items that are on screen.
 final class Thumbnails: ObservableObject {
-    @Published private(set) var images: [Int: NSImage] = [:]
+    @Published private(set) var images: [Int: PlatformImage] = [:]
     private let queue = DispatchQueue(label: "melt.thumbnails", qos: .userInitiated)
     private var asked: Set<Int> = []
     private var wanted: Set<Int> = []
@@ -99,7 +98,7 @@ final class Thumbnails: ObservableObject {
                 return
             }
             guard let r = self.renderer, let cg = Library.thumbnail(item, renderer: r) else { return }
-            let image = NSImage(cgImage: cg, size: NSSize(width: 150, height: 126))
+            let image = platformImage(cg, points: CGSize(width: 150, height: 126))
             DispatchQueue.main.async { self.images[item.id] = image }
         }
     }
@@ -114,6 +113,8 @@ struct LibraryView: View {
     @State private var category: String?
     @StateObject private var thumbnails = Thumbnails()
     @SwiftUI.Environment(\.dismiss) private var dismiss
+    /// Too narrow for the list of categories beside the pictures: then it is one line above them.
+    @State private var slim = false
 
     private var categories: [String] { items.reduce(into: []) { if $0.last != $1.category { $0.append($1.category) } } }
     private var shown: [LibraryItem] { items.filter { (category == nil || !search.isEmpty || $0.category == category) && $0.matches(search) } }
@@ -124,41 +125,44 @@ struct LibraryView: View {
                 Text(Str.library).font(Theme.title(19)).foregroundStyle(Theme.ink)
                 Spacer()
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.soft)
+                    Image(systemName: "magnifyingglass").font(Theme.symbol(11.5, .semibold)).foregroundStyle(Theme.soft)
                     // its own prompt would look like something typed
                     ZStack(alignment: .leading) {
                         if search.isEmpty { Text(Str.search).foregroundStyle(Theme.soft.opacity(0.7)).allowsHitTesting(false).accessibilityHidden(true) }
                         TextField("", text: $search).textFieldStyle(.plain).foregroundStyle(Theme.ink).accessibilityLabel(Str.search)
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.symbol(13, .medium))
                     if !search.isEmpty {
                         Button { search = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.soft) }
                             .buttonStyle(.plain).accessibilityLabel(Str.clearSearch)
                     }
                 }
-                .padding(.horizontal, 10).frame(width: 210, height: 30)
+                .padding(.horizontal, 10).frame(maxWidth: pt(210)).frame(height: Device.touch ? 40 : 30)
                 .background(Theme.well, in: Capsule())
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.soft).frame(width: 30, height: 30).background(Theme.well, in: Circle())
+                    Image(systemName: "xmark").font(Theme.symbol(11, .bold)).foregroundStyle(Theme.soft).frame(width: Device.touch ? 40 : 30, height: Device.touch ? 40 : 30).background(Theme.well, in: Circle())
                 }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).help(Str.close).accessibilityLabel(Str.close)
             }
             .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
-            HStack(alignment: .top, spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 1) {
+            let around = slim ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+            around {
+                ScrollView(slim ? .horizontal : .vertical) {
+                    let line = slim ? AnyLayout(HStackLayout(spacing: 1)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+                    line {
                         chip(Str.all, nil)
                         ForEach(categories, id: \.self) { chip(Str.category($0), $0) }
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 16)
+                    .padding(.horizontal, 12).padding(.bottom, slim ? 0 : 16)
                 }
-                .frame(width: 184)
+                .scrollIndicators(slim ? .hidden : .automatic)
+                .frame(width: slim ? nil : pt(184), height: slim ? 44 : nil)
                 if loaded && shown.isEmpty {
                     Text(items.isEmpty ? Str.noLibrary : Str.nothingFound).font(Theme.text(13)).foregroundStyle(Theme.soft)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 6)], spacing: 6) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: pt(136)), spacing: 6)], spacing: 6) {
                             ForEach(shown) { item in
                                 LibraryTile(item: item, image: thumbnails.images[item.id]) {
                                     model.insert(item.placed); dismiss()
@@ -167,13 +171,14 @@ struct LibraryView: View {
                                     .onDisappear { thumbnails.hide(item) }
                             }
                         }
-                        .padding(.trailing, 18).padding(.bottom, 18)
+                        .padding(.leading, slim ? 12 : 0).padding(.trailing, slim ? 12 : 18).padding(.bottom, 18)
                     }
                     .id(category)
                 }
             }
         }
-        .frame(width: 880, height: 620)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { slim = $0 }
+        .frame(width: Device.touch ? nil : 880, height: Device.touch ? nil : 620)
         .background(Theme.sheet)
         .task {
             if let folder = Library.folder() { items = await Task.detached { Library.load(folder) }.value }
@@ -184,7 +189,7 @@ struct LibraryView: View {
     private func chip(_ title: String, _ value: String?) -> some View {
         Button { category = value; search = "" } label: {
             Text(title).font(Theme.text(12.5)).foregroundStyle(category == value ? Theme.ink : Theme.soft).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 30)
+                .frame(maxWidth: slim ? nil : .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: Device.touch ? 40 : 30)
         }
         .buttonStyle(SoftButton(radius: 9, on: category == value))
     }
@@ -192,16 +197,16 @@ struct LibraryView: View {
 
 private struct LibraryTile: View {
     let item: LibraryItem
-    let image: NSImage?
+    let image: PlatformImage?
     let action: () -> Void
     @State private var over = false
     var body: some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 ZStack {
-                    if let image { Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).transition(.opacity) }
+                    if let image { Image(platform: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).transition(.opacity) }
                 }
-                .frame(maxWidth: .infinity).frame(height: 112)
+                .frame(maxWidth: .infinity).frame(height: pt(112))
                 .scaleEffect(over ? 1.06 : 1)
                 Text(item.title).font(Theme.text(12)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
             }

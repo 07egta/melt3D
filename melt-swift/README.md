@@ -1,8 +1,8 @@
 # Melt 3D Swift
 
-Melt 3D の「溶かして形を作る」部分を、Mac 用に Swift で作り直したアプリです。粘土のような形を置き、近づけ、溶かしてつなげます。重い計算だけ Rust で動きます。
+Melt 3D の「溶かして形を作る」部分を、Mac と iPad 用に Swift で作り直したアプリです。粘土のような形を置き、近づけ、溶かしてつなげます。重い計算だけ Rust で動きます。
 
-*A native macOS version of Melt 3D's organic modelling, in Swift with a small Rust engine for the heavy sums. The app starts in English and speaks six more languages.*
+*A native macOS and iPad version of Melt 3D's organic modelling, in Swift with a small Rust engine for the heavy sums. The app starts in English and speaks six more languages.*
 
 ![球と箱を溶かしてつなぎ、横に伸ばしているところ](docs/window.png)
 
@@ -26,7 +26,27 @@ Melt 3D の「溶かして形を作る」部分を、Mac 用に Swift で作り�
 | :---: | :---: |
 | ![チュートリアル](docs/tutorial.png) | ![見本の一覧](docs/library.png) |
 
+## iPad 版
+
+![iPad 版の画面。左に形、右に選んだ形の設定、下に溶かすつまみ](docs/ipad.png)
+
+| 縦に持つ | 画面を分けて使う | チュートリアル |
+| :---: | :---: | :---: |
+| ![縦の画面](docs/ipad-upright.png) | ![せまい画面](docs/ipad-compact.png) | ![指で動かす手順](docs/ipad-tutorial.png) |
+
+できることと形の計算は Mac 版と同じで、`.meltcad` もそのまま行き来できます。指に合わせて変えたところ:
+
+- **一本指**で形や目印を引っぱる。何もない所なら視点がずれる。**二本指**でなぞると向きが変わり、つまむと拡大・縮小
+- **長押し**でその形のメニュー、**ダブルタップ**で見本の部品を1つだけ選ぶ
+- 目印は指で押しやすいよう、近くを触っても当たる。引っぱっている間、手のひらやほかの指が触れても動かない
+- いくつも選ぶときは、右下の「いくつも選ぶ」を入れてからタップする
+- 横・縦・画面分割のどれでも、画面の幅に合わせて並びが変わる
+- トラックパッド、マウス、キーボード、Apple Pencil も使える作りにしてある
+- 閉じても、次に開くと続きから始まる
+
 ## 動かし方
+
+### Mac
 
 macOS 14 以降と、Xcode か Command Line Tools(`xcode-select --install`)が要ります。[Rust](https://rustup.rs) も入れておくと速くなります。無くても動きますが、計算が Swift だけになり数倍遅くなります。
 
@@ -36,13 +56,26 @@ tools/make-app.sh
 open "build/Melt 3D Swift.app"
 ```
 
+### iPad
+
+iPadOS 17 以降と、Xcode 16 以降が要ります。`ipad/MeltPad.xcodeproj` を Xcode で開き、Signing & Capabilities で自分のチームを選んで、iPad かシミュレータで実行します。
+
+計算を Rust にして速くするには、先に一度だけ次を実行します。無くても、Swift だけで動きます。
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-ios-macabi
+tools/engine-ipad.sh
+```
+
 ## 中身
 
 | 場所 | 役割 |
 | --- | --- |
 | `engine/` | Rust。形の計算、三角形への変換、色と陰(外部ライブラリなし) |
 | `Sources/MeltCore` | Swift。ファイルの読み書き、同じ計算の Swift 版、書き出し |
-| `Sources/MeltApp` | 画面と操作(SwiftUI、AppKit、Metal) |
+| `Sources/MeltApp` | 画面と操作(SwiftUI、Metal)。Mac と iPad で共通 |
+| `Sources/MeltApp/Mac`、`Pad` | それぞれにしか無い部分(マウスと指、ファイルの開き方、窓の並び) |
+| `ipad/` | iPad 版の Xcode プロジェクトとアイコン |
 | `Sources/melt-check` | 元の Rust 版の答えと照らし合わせる道具 |
 
 リポジトリの Rust ワークスペースは `apps/*` を全部 Rust のものとして読むので、`apps/` ではなくここに置いています。`engine/` は単独でビルドでき、ワークスペースには入っていません。
@@ -65,12 +98,14 @@ open "build/Melt 3D Swift.app"
 ```bash
 .build/release/Melt3D --selftest        # 計算、操作、見本、書き出し
 .build/release/Melt3D --drive 絵の置き場   # 本物の画面をマウスの動きで操作し、写真を撮る(窓は見えず、作業のじゃまをしない)
+tools/check-ipad.sh 絵の置き場            # iPad 版を Mac の上で動かし、指の動きと画面の並びを確かめて写真を撮る
 ```
 
 - 元の Rust 版が出した答えと、距離・色・72個の立体を比べて一致(Rust・Swift の両方)。比べるための記録はここに入れていません
 - 574個のファイルが、開いて保存しても中身が変わらない
 - 見本232個が全部、床に立つ
 - `--drive` は約120項目。置き場のあとに `hands` `panels` `tutorial` `looks` を付けると、その部分だけを動かせる(同時に走らせてもよい)。`menus` はメニューバーを7言語で確かめる(`--drive 置き場 menus` と、これだけを付ける)。どれも、あなたのファイルや設定には触れない。二本指の操作は、トラックパッドと同じ種類の信号をプログラムから送って確かめています
+- iPad 版は、iPad 用の SDK でビルドが通り、同じコードを Mac の上で動かして(Mac Catalyst)、指の操作、4つの画面幅、チュートリアル、ファイルの読み書きを確かめた。**本物の iPad とシミュレータでは、まだ動かしていません。** ファイルを選ぶ画面、共有、Pencil は、そこで確かめる必要があります
 - 目印の位置を、同じ箱と同じ視点で元の Melt 3D 0.2.0 の画面と比べ、ずれは1ポイント未満
 - `cargo xtask ci` の全体は回していません。`layers`、`ui-containers`、`assets`、書式の確認だけです。`lists` と `skills` は、元のブランチの時点で通りません
 

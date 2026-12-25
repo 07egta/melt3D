@@ -1,33 +1,32 @@
 // Pictures of shapes for tiles, lists, melt styles and the app icon, drawn by the app's own renderer.
 import SwiftUI
-import AppKit
 import MeltCore
 import simd
 
 final class ShapeArt: ObservableObject {
     static let shared = ShapeArt()
     private struct Key: Hashable { var name: String; var color: SIMD3<Int> }
-    @Published private var images: [Key: NSImage] = [:]
+    @Published private var images: [Key: PlatformImage] = [:]
     private var asked: Set<Key> = []
     private let queue = DispatchQueue(label: "melt.art", qos: .userInitiated)
     private lazy var renderer = Renderer()
 
-    func image(_ kind: Kind, _ color: V3) -> NSImage? {
+    func image(_ kind: Kind, _ color: V3) -> PlatformImage? {
         let q = SIMD3<Int>(Int((color.x * 24).rounded()), Int((color.y * 24).rounded()), Int((color.z * 24).rounded()))
         return image(Key(name: kind.rawValue, color: q)) { ShapeArt.scene(kind, V3(Float(q.x), Float(q.y), Float(q.z)) / 24) }
     }
-    func image(_ mode: BlendMode) -> NSImage? {
+    func image(_ mode: BlendMode) -> PlatformImage? {
         image(Key(name: "blend" + mode.rawValue, color: .zero), wide: true) { ShapeArt.scene(mode) }
     }
-    func hero() -> NSImage? { image(Key(name: "hero", color: .zero), wide: true, scale: 4) { ShapeArt.hero } }
-    private func image(_ key: Key, wide: Bool = false, scale: Int = 1, _ scene: @escaping () -> MeltCore.Scene) -> NSImage? {
+    func hero() -> PlatformImage? { image(Key(name: "hero", color: .zero), wide: true, scale: 4) { ShapeArt.hero } }
+    private func image(_ key: Key, wide: Bool = false, scale: Int = 1, _ scene: @escaping () -> MeltCore.Scene) -> PlatformImage? {
         if let i = images[key] { return i }
         if asked.insert(key).inserted {
             queue.async { [weak self] in
                 guard let self, let r = self.renderer else { return }
                 let w = (wide ? 192 : 144) * scale, h = (wide ? 112 : 144) * scale
                 guard let cg = ShapeArt.draw(scene(), r, w, h, yaw: wide ? 0 : 0.55, pitch: wide ? 0.12 : 0.42, cells: scale > 1 ? 200 : 72) else { return }
-                let i = NSImage(cgImage: cg, size: NSSize(width: w / 3, height: h / 3))
+                let i = platformImage(cg, points: CGSize(width: w / 3, height: h / 3))
                 DispatchQueue.main.async { self.images[key] = i }
             }
         }
@@ -80,12 +79,12 @@ final class ShapeArt: ObservableObject {
         return s
     }
 
-    /// The app icon: two balls melting into each other on a warm plate.
-    static func appIcon(_ px: Int) -> CGImage? {
-        guard let r = Renderer(), let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
-                                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let p = CGFloat(px), plate = CGRect(x: p * 0.098, y: p * 0.098, width: p * 0.804, height: p * 0.804)
-        let path = RoundedRectangle(cornerRadius: p * 0.18, style: .continuous).path(in: plate).cgPath
+    /// The app icon: two balls melting into each other on a warm plate. `full` fills the square: the iPad cuts the corners itself.
+    static func appIcon(_ px: Int, full: Bool = false) -> CGImage? {
+        guard let r = Renderer(), let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                      bitmapInfo: (full ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue) else { return nil }
+        let p = CGFloat(px), whole = CGRect(x: 0, y: 0, width: p, height: p), plate = full ? whole : whole.insetBy(dx: p * 0.098, dy: p * 0.098)
+        let path = full ? CGPath(rect: whole, transform: nil) : RoundedRectangle(cornerRadius: p * 0.18, style: .continuous).path(in: plate).cgPath
         ctx.setShadow(offset: CGSize(width: 0, height: -p * 0.012), blur: p * 0.03, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32))
         ctx.addPath(path); ctx.setFillColor(CGColor(srgbRed: 0.14, green: 0.12, blue: 0.20, alpha: 1)); ctx.fillPath()
         ctx.setShadow(offset: .zero, blur: 0)
@@ -108,7 +107,7 @@ struct ShapePicture: View {
     @ObservedObject private var art = ShapeArt.shared
     var body: some View {
         if let i = art.image(kind, color) {
-            Image(nsImage: i).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            Image(platform: i).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         } else {
             Circle().fill(Color(.sRGB, red: Double(color.x), green: Double(color.y), blue: Double(color.z)).opacity(0.35)).padding(6)
         }
