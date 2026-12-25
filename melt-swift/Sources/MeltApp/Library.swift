@@ -16,6 +16,13 @@ struct LibraryItem: Identifiable {
         guard let tag = tags.first(where: { $0.allSatisfy { $0.isASCII } && $0.contains { $0.isLetter } }) else { return name }
         return tag.prefix(1).uppercased() + tag.dropFirst()
     }
+    /// The model as it is added. Its parts have Japanese names only; elsewhere they go by what they are, which every language has a word for.
+    var placed: MeltCore.Group {
+        var g = group
+        g.name = title
+        if !Str.japanese { for i in g.shapes.indices where !g.shapes[i].name.allSatisfy(\.isASCII) { g.shapes[i].name = g.shapes[i].kind.label } }
+        return g
+    }
     func matches(_ text: String) -> Bool {
         let q = text.lowercased()
         return q.isEmpty || ([name, category, Str.category(category)] + tags).contains { $0.lowercased().contains(q) }
@@ -154,9 +161,7 @@ struct LibraryView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 136), spacing: 6)], spacing: 6) {
                             ForEach(shown) { item in
                                 LibraryTile(item: item, image: thumbnails.images[item.id]) {
-                                    var g = item.group
-                                    g.name = item.title
-                                    model.insert(g); dismiss()
+                                    model.insert(item.placed); dismiss()
                                 }
                                     .onAppear { thumbnails.show(item) }
                                     .onDisappear { thumbnails.hide(item) }

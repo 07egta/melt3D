@@ -24,6 +24,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>com.melt3d.swift</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleName</key><string>Melt 3D Swift</string>
     <key>CFBundleDisplayName</key><string>Melt 3D Swift</string>
     <key>CFBundleExecutable</key><string>Melt3D</string>
@@ -34,7 +35,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>CFBundleLocalizations</key><array><string>ja</string><string>en</string><string>zh-Hans</string><string>ko</string><string>de</string><string>fr</string><string>es</string></array>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>ja</string><string>zh-Hans</string><string>ko</string><string>de</string><string>fr</string><string>es</string></array>
     <key>UTExportedTypeDeclarations</key>
     <array><dict>
         <key>UTTypeIdentifier</key><string>com.melt3d.swift.meltcad</string>

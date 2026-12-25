@@ -20,6 +20,7 @@ enum SelfTest {
         adding()
         mirroring()
         copying()
+        languages()
         files()
         picking(size)
         camera(size)
@@ -35,6 +36,25 @@ enum SelfTest {
         let e = Editor(scene)
         e.select([s.id])
         return (e, s.id)
+    }
+    /// English until somebody chooses, on a Japanese Mac too; and nothing Japanese is left in it.
+    static func languages() {
+        check(Language.first(of: []) == .en, "the app starts in English")
+        check(Language.first(of: ["xx"]) == .en, "an unknown language is English")
+        for l in Language.allCases { check(Language.first(of: [l.rawValue]) == l, "\(l.name) is remembered") }
+        let before = Str.language
+        defer { Str.language = before }
+        guard let folder = Library.folder() else { return }
+        let items = Library.load(folder)
+        Str.language = .ja
+        check(items.allSatisfy { $0.placed.name == $0.name && $0.placed.shapes.map(\.name) == $0.group.shapes.map(\.name) }, "in Japanese every model keeps its names")
+        Str.language = .en
+        for i in items {
+            let g = i.placed
+            check(([g.name] + g.shapes.map { Str.shown($0) }).allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isASCII) }, "\(i.name) is in English: \(g.name)")
+        }
+        let left = Set(items.map { Str.category($0.category) }).filter { !$0.allSatisfy(\.isASCII) }
+        check(left.isEmpty, "every category is in English \(left)")
     }
     static func near(_ a: CGPoint, _ b: CGPoint, _ tol: CGFloat) -> Bool { hypot(a.x - b.x, a.y - b.y) <= tol }
 

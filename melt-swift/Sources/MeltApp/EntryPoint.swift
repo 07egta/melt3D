@@ -12,6 +12,7 @@ enum EntryPoint {
         if args.first == "--selftest" { exit(SelfTest.run() ? 0 : 1) }
         if args.first == "--snapshot" { exit(Snapshot.run(Array(args.dropFirst()))) }
         if args.first == "--icon", args.count > 1 { exit(Snapshot.icons(args[1])) }
+        Str.language.tellSystem()
         if args.first == "--drive" { exit(Drive.run(Array(args.dropFirst()))) }
         if args.first == "--bench" { exit(Bench.run(Array(args.dropFirst()))) }
         Melt3DApp.main()

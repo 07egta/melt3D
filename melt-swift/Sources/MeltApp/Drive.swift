@@ -23,7 +23,21 @@ enum Drive {
         override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
     }
     /// SwiftUI takes drags only in the app in front. This one believes it is, and leaves the real front to the user.
-    private final class Stage: NSApplication { override var isActive: Bool { true } }
+    private final class Stage: NSApplication {
+        override var isActive: Bool { true }
+        /// The mouse event on its way and where it should arrive. While somebody swipes to another desktop
+        /// the windows slide, and events come out of the queue beside their place: those are not let through.
+        static var expected: (number: Int, at: NSPoint)?
+        static var astray = false
+        override func sendEvent(_ e: NSEvent) {
+            if let want = Stage.expected, e.eventNumber == want.number, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(e.type) {
+                Stage.expected = nil
+                Stage.astray = abs(e.locationInWindow.x - want.at.x) > 3 || abs(e.locationInWindow.y - want.at.y) > 3
+                if Stage.astray { return }
+            }
+            super.sendEvent(e)
+        }
+    }
     private final class Times: @unchecked Sendable {
         private let lock = NSLock()
         private var asked: [Int: UInt64] = [:], waits: [Double] = []
@@ -80,6 +94,7 @@ enum Drive {
             if locked { calibrate(); await click(CGPoint(x: size.width * 0.5, y: 60)) }
         }
         private var woke: UInt64 = 0, number = 0
+        var strayed = 0
         func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
         func measure() { slowest = 0; total = 0; events = 0; woke = DispatchTime.now().uptimeNanoseconds }
         func report(_ what: String) {
@@ -95,19 +110,33 @@ enum Drive {
                 NSApp.postEvent(e, atStart: true)
                 return NSApp.nextEvent(matching: .leftMouseDragged, until: Date().addingTimeInterval(0.2), inMode: .default, dequeue: true)?.locationInWindow
             }
-            guard let a = back(NSPoint(x: 100, y: 100)), let b = back(NSPoint(x: 1000, y: 600)), abs(b.x - a.x) > 1 else { return }
-            scale = 900 / (b.x - a.x)
-            shift = NSPoint(x: 100 - a.x * scale, y: 100 - a.y * scale)
+            // believed when it says the same twice: the windows slide while somebody swipes to another desktop
+            var last: (CGFloat, NSPoint)?
+            for _ in 0..<20 {
+                guard let a = back(NSPoint(x: 100, y: 100)), let b = back(NSPoint(x: 1000, y: 600)), abs(b.x - a.x) > 1 else { return }
+                let s = 900 / (b.x - a.x), d = NSPoint(x: 100 - a.x * s, y: 100 - a.y * s)
+                if let l = last, abs(l.0 - s) < 1e-6, hypot(l.1.x - d.x, l.1.y - d.y) < 0.5, abs(s - 1) > 1e-6 || hypot(d.x, d.y) < 0.5 { (scale, shift) = (s, d); return }
+                last = (s, d)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
         }
         private func aim(_ p: NSPoint) -> NSPoint { NSPoint(x: (p.x * scale + shift.x), y: (p.y * scale + shift.y)) }
         /// Points are measured from the top left, like in a screenshot.
         func send(_ type: NSEvent.EventType, _ p: CGPoint, clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) async {
             let at = aim(NSPoint(x: p.x, y: window.contentView!.bounds.height - p.y))
-            number += 1
-            guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil, eventNumber: number, clickCount: clicks, pressure: 1) else { return }
-            // through the queue, like real ones: gestures ignore events that are handed to the window directly
-            NSApp.postEvent(e, atStart: false)
+            for attempt in 0..<60 {
+                number += 1
+                guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: number, clickCount: clicks, pressure: 1) else { return }
+                Stage.expected = (number, NSPoint(x: p.x, y: window.contentView!.bounds.height - p.y)); Stage.astray = false
+                // through the queue, like real ones: gestures ignore events that are handed to the window directly
+                NSApp.postEvent(e, atStart: false)
+                for _ in 0..<100 where Stage.expected != nil { await rest(0.004) }
+                if !Stage.astray { break }
+                strayed += 1
+                if attempt == 59 { Drive.check(false, "the pointer gets to where it is sent") }
+                await rest(0.05)
+            }
             events += 1
             await rest(0.012)
         }
@@ -262,6 +291,12 @@ enum Drive {
             await rest(0.2)
         }
         let before = Str.language
+        // only an app bundle says which languages it has
+        if Bundle.main.bundleIdentifier != nil {
+            let own = items(NSApp.mainMenu).filter { $0.action == #selector(NSApplication.hideOtherApplications(_:)) || $0.action == #selector(NSApplication.terminate(_:)) }.map(\.title)
+            let quit = ["Quit", "終了", "退出", "종료", "beenden", "Quitter", "Salir"][Language.allCases.firstIndex(of: before)!]
+            check(own.contains { $0.contains(quit) }, "the system's own menu items are in \(before.name): \(own.joined(separator: ", "))")
+        }
         for l in Language.allCases {
             m.setLanguage(l); await rest(0.3)
             let all = Set(items(NSApp.mainMenu).map(\.title))
@@ -339,6 +374,7 @@ enum Drive {
             default: check(false, "there is a part called \(part)")
             }
         }
+        if rig.strayed > 0 { print("     \(rig.strayed) mouse events were sent again: the desktop was sliding") }
         print(failed == 0 ? "every step worked" : "\(failed) steps failed")
         return failed == 0 ? 0 : 1
     }
@@ -551,6 +587,18 @@ enum Drive {
         let blend = e.shape(ball)!.blend
         await rig.slide(Str.meltThis, from: blend / 30, to: blend / 30 + 0.4)
         check(e.shape(ball)!.blend > blend + 3, "the melt of one shape works (\(blend) to \(e.shape(ball)!.blend))")
+        if !rig.locked, let r = rig.find(Str.meltThis) {
+            // the panel goes away under the pointer, so nobody ever hears the button come up
+            let f = CGFloat(e.shape(ball)!.blend / 30), y = r.midY
+            func x(_ f: CGFloat) -> CGFloat { r.minX + 8 + (r.width - 16) * f }
+            await rig.drag(CGPoint(x: x(f), y: y), CGPoint(x: x(f - 0.2), y: y), steps: 10, release: false)
+            e.select([]); await rig.rest(0.6)
+            await rig.send(.leftMouseUp, CGPoint(x: x(f - 0.2), y: y)); await rig.rest(0.2)
+            e.select([ball]); await rig.rest(0.6)
+            let undos = e.undoStack.count, was = e.shape(ball)!.blend
+            await rig.slide(Str.meltThis, from: was / 30, to: was / 30 - 0.3)
+            check(abs(e.shape(ball)!.blend - (was - 9)) < 1.1 && e.undoStack.count == undos + 1, "after a slide that was cut off, the next is one step and follows the pointer (\(was) to \(e.shape(ball)!.blend), \(e.undoStack.count - undos) steps)")
+        }
         await rig.press(Str.details)
         await rig.shoot("09-inspector", folder)
         await rig.press(Str.details)
@@ -566,9 +614,9 @@ enum Drive {
         // a library model moves as one piece; a double click takes one part
         if let f = Library.folder(), let dog = Library.load(f).first {
             rig.model.newForTest(); await rig.rest(0.2)
-            rig.model.insert(dog.group); await rig.rest(0.8)
+            rig.model.insert(dog.placed); await rig.rest(0.8)
             let all = e.selection
-            check(e.chosenModel?.name == dog.group.name, "the panel can call it by its name")
+            check(e.chosenModel?.name == dog.title, "the panel can call it by its name")
             check(all.count == dog.group.shapes.count, "a library model arrives selected whole (\(dog.name), \(all.count) parts)")
             await rig.shoot("10-library-model", folder)
             e.select([]); await rig.rest(0.4)

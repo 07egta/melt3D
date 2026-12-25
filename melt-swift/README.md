@@ -2,7 +2,7 @@
 
 Melt 3D の「溶かして形を作る」部分を、Mac 用に Swift で作り直したアプリです。粘土のような形を置き、近づけ、溶かしてつなげます。重い計算だけ Rust で動きます。
 
-*A native macOS version of Melt 3D's organic modelling, in Swift with a small Rust engine for the heavy sums. English is one of the seven languages in the app.*
+*A native macOS version of Melt 3D's organic modelling, in Swift with a small Rust engine for the heavy sums. The app starts in English and speaks six more languages.*
 
 ![球と箱を溶かしてつなぎ、横に伸ばしているところ](docs/window.png)
 
@@ -20,7 +20,7 @@ Melt 3D の「溶かして形を作る」部分を、Mac 用に Swift で作り�
 - 見本232個から始める
 - STL / OBJ / PLY / 3MF に書き出す。元の Melt 3D と同じ `.meltcad` で開いて保存する
 - 最初に1分のチュートリアル。上のボタンでいつでももう一度
-- 日本語・英語・中国語・韓国語・ドイツ語・フランス語・スペイン語を上のメニューで切り替え
+- 最初は英語。上の地球儀のボタンか最初の画面で、日本語・中国語・韓国語・ドイツ語・フランス語・スペイン語に切り替え(選んだ言語は次からも同じ)
 
 | チュートリアル | 見本 |
 | :---: | :---: |

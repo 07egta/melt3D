@@ -18,11 +18,20 @@ enum Language: String, CaseIterable, Identifiable {
         }
     }
     static let key = "language"
-    /// The choice made in the app, else the first language of the Mac that is known here, else English.
+    /// The choice made in the app, else English, whatever the Mac speaks.
     static func current() -> Language {
-        let wanted = [ProcessInfo.processInfo.environment["MELT_LANG"], UserDefaults.standard.string(forKey: key)].compactMap { $0 } + Locale.preferredLanguages
+        first(of: [ProcessInfo.processInfo.environment["MELT_LANG"], UserDefaults.standard.string(forKey: key)].compactMap { $0 })
+    }
+    static func first(of wanted: [String]) -> Language {
         for w in wanted { if let l = allCases.first(where: { w.lowercased().hasPrefix($0.rawValue.prefix(2)) }) { return l } }
         return .en
+    }
+    /// The menu items and dialogs that come from the system would speak the language of the Mac. This has to be said
+    /// before the app starts, so they follow a new choice from the next start on. Nothing is written to the settings.
+    func tellSystem() {
+        var d = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        d["AppleLanguages"] = [rawValue]
+        UserDefaults.standard.setVolatileDomain(d, forName: UserDefaults.argumentDomain)
     }
 }
 
