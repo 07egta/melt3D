@@ -89,8 +89,16 @@ final class Tour: ObservableObject {
             let x = r.minX + 15 + (r.width - 30) * CGFloat(min(e.scene.melt.amount / 3, 1))
             return (CGPoint(x: x, y: r.midY), CGPoint(x: min(x + r.width * 0.45, r.maxX - 15), y: r.midY))
         case .move:
-            guard let ball = e.allShapes.last, let box = e.allShapes.first, let a = model.camera.project(ball.pos, size: size),
-                  let b = model.camera.project(ball.pos + (box.pos - ball.pos) * V3(0.45, 0.45, 0), size: size) else { return nil }
+            guard let ball = e.allShapes.last, let box = e.allShapes.first else { return nil }
+            let way = box.pos - ball.pos, i = abs(way.x) >= abs(way.y) ? 0 : 1, cam = model.camera
+            // the arrow that leads to the box, where nothing else is in front of it
+            if e.selection == [ball.id], let g = Gizmo(editor: e, camera: cam, size: size) {
+                for k in stride(from: Float(0.95), to: 0.2, by: -0.05) {
+                    let p = g.center + g.axes[i] * (g.length * k)
+                    if let a = cam.project(p, size: size), g.hit(a) == .axis(i), let b = cam.project(p + Gizmo.axis(i) * (way[i] * 0.45), size: size) { return (a, b) }
+                }
+            }
+            guard let a = cam.project(ball.pos, size: size), let b = cam.project(ball.pos + way * V3(0.45, 0.45, 0), size: size) else { return nil }
             return (a, b)
         case .look: return (CGPoint(x: size.width * 0.72, y: size.height * 0.36), CGPoint(x: size.width * 0.52, y: size.height * 0.33))
         }
@@ -167,7 +175,7 @@ struct TourView: View {
         TimelineView(.animation(paused: still)) { time in
             let t = still ? 0.75 : time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.8)
             if let (a, b) = tour.path(size) {
-                let click = a == b
+                let click = a == b, fingers = tour.step == .look
                 let ease = { (x: Double) in let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
                 let way = click ? 0 : ease((t - 0.85) / 1.05)
                 let start = CGPoint(x: a.x + 46, y: a.y + 40)
@@ -180,13 +188,17 @@ struct TourView: View {
                     if !click && way > 0.01 {
                         Path { $0.move(to: a); $0.addLine(to: p) }.stroke(Theme.heat.opacity(0.55), style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     }
-                    Circle().fill(Theme.heat.opacity(down ? 0.30 : 0)).overlay(Circle().strokeBorder(Theme.heat.opacity(down ? 0.9 : 0), lineWidth: 2))
-                        .frame(width: 38, height: 38).scaleEffect(down ? 1 : 0.4).position(p)
-                        .animation(.easeOut(duration: 0.16), value: down)
-                    Image(nsImage: NSCursor.arrow.image).resizable().aspectRatio(contentMode: .fit).frame(height: 38)
+                    // two fingertips on the trackpad, or the one place that is pressed
+                    ForEach(fingers ? [CGPoint(x: -19, y: 5), CGPoint(x: 19, y: -5)] : [.zero], id: \.x) { off in
+                        Circle().fill(Theme.heat.opacity(down ? 0.30 : 0)).overlay(Circle().strokeBorder(Theme.heat.opacity(down ? 0.9 : 0), lineWidth: 2))
+                            .frame(width: 34, height: 34).scaleEffect(down ? 1 : 0.4).position(x: p.x + off.x, y: p.y + off.y)
+                            .animation(.easeOut(duration: 0.16), value: down)
+                    }
+                    // scrolling leaves the pointer where it is
+                    if !fingers { Image(nsImage: NSCursor.arrow.image).resizable().aspectRatio(contentMode: .fit).frame(height: 38)
                         .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
                         .scaleEffect(down ? 0.88 : 1, anchor: .topLeading)
-                        .offset(x: p.x - 8, y: p.y - 6)
+                        .offset(x: p.x - 8, y: p.y - 6) }
                 }
                 .opacity(seen)
             }

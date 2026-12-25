@@ -131,10 +131,8 @@ enum Str {
     static var meltThis: String { t("How far it melts", "溶け合う幅", "融合范围", "녹아드는 폭", "Schmelzweite", "Étendue de fusion", "Alcance de fusión") }
     static var roundEdges: String { t("Round edges", "角を丸く", "圆角", "모서리 둥글게", "Kanten runden", "Arrondir les bords", "Redondear bordes") }
     static var hollow: String { t("Hollow (wall)", "中を空にする", "掏空（壁厚）", "속 비우기", "Aushöhlen (Wand)", "Évider (paroi)", "Vaciar (pared)") }
-    static var scale: String { t("Size", "大きさ", "大小", "크기", "Größe", "Taille", "Tamaño") }
     static var position: String { t("Position", "位置", "位置", "위치", "Position", "Position", "Posición") }
     static var turn: String { t("Turn", "回転", "旋转", "회전", "Drehung", "Rotation", "Giro") }
-    static var keepShape: String { t("Keep the proportions", "縦横の比率を保つ", "保持比例", "비율 유지", "Proportionen beibehalten", "Garder les proportions", "Mantener proporciones") }
     static func selected(_ n: Int) -> String { t("\(n) shapes", "\(n)個の形", "\(n) 个形状", "모양 \(n)개", "\(n) Formen", "\(n) formes", "\(n) formas") }
     static var duplicate: String { t("Duplicate", "複製", "复制", "복제", "Duplizieren", "Dupliquer", "Duplicar") }
     static var delete: String { t("Delete", "削除", "删除", "삭제", "Löschen", "Supprimer", "Eliminar") }
@@ -171,10 +169,24 @@ enum Str {
             : t("Taller or shorter", "高さを変える", "改变高度", "높이 바꾸기", "Höher oder niedriger", "Changer la hauteur", "Cambiar la altura")
     }
     static func extent(_ i: Int) -> String { dimension(["Width", "Depth", "Height"][i]) }
+    static var grabAxis: String { t("Move this way", "この向きに動かす", "沿此方向移动", "이 방향으로 이동", "In diese Richtung", "Déplacer dans ce sens", "Mover en esta dirección") }
+    static var grabFloor: String { t("Slide on the floor", "床の上で動かす", "在地面上移动", "바닥에서 이동", "Auf dem Boden bewegen", "Glisser au sol", "Mover por el suelo") }
+    static var grabPlane: String { t("Move in this plane", "この面の上で動かす", "在此平面内移动", "이 면에서 이동", "In dieser Ebene bewegen", "Déplacer dans ce plan", "Mover en este plano") }
+    static var handles: String { t("Handles", "目印", "操作柄", "손잡이", "Griffe", "Poignées", "Tiradores") }
+    static func tool(_ g: GizmoTool) -> String {
+        switch g {
+        case .select: return t("None, only select", "選ぶだけ", "仅选择", "선택만", "Keine, nur auswählen", "Aucune, sélection seule", "Ninguno, solo seleccionar")
+        case .all: return t("All", "ぜんぶ", "全部", "전부", "Alle", "Toutes", "Todos")
+        case .move: return t("Move", "動かす", "移动", "이동", "Bewegen", "Déplacer", "Mover")
+        case .turn: return t("Turn", "回す", "旋转", "회전", "Drehen", "Tourner", "Girar")
+        case .size: return t("Size", "大きさ", "大小", "크기", "Größe", "Taille", "Tamaño")
+        }
+    }
     static var grabHeight: String { t("Up and down", "上下に動かす", "上下移动", "위아래로 이동", "Hoch und runter", "Monter et descendre", "Subir y bajar") }
     static var grabTurn: String { t("Turn", "まわす", "旋转", "돌리기", "Drehen", "Tourner", "Girar") }
     static var grabSize: String { t("Bigger or smaller", "全体の大きさを変える", "整体缩放", "전체 크기 바꾸기", "Größer oder kleiner", "Agrandir ou réduire", "Cambiar tamaño") }
 
+    private static var around: String { t("Look around", "まわりから見る", "环视", "둘러보기", "Umsehen", "Tourner autour", "Mirar alrededor") }
     static var gestures: [(String, String)] {
         [(t("Click", "クリック", "单击", "클릭", "Klick", "Clic", "Clic"),
           t("Select a shape (Shift adds more)", "形を選ぶ（Shiftで追加）", "选择形状（Shift 多选）", "모양 선택 (Shift로 추가)", "Form auswählen (Umschalt: mehrere)", "Sélectionner (Maj : plusieurs)", "Seleccionar (Mayús: varias)")),
@@ -186,16 +198,23 @@ enum Str {
           t("Move it on the floor", "床の上で動かす", "在地面上移动", "바닥에서 이동", "Auf dem Boden bewegen", "La déplacer au sol", "Moverla por el suelo")),
          (t("Shift + drag", "Shift＋ドラッグ", "Shift + 拖动", "Shift + 끌기", "Umschalt + Ziehen", "Maj + glisser", "Mayús + arrastrar"),
           t("Move up and down", "上下に動かす", "上下移动", "위아래로 이동", "Hoch und runter", "Monter et descendre", "Subir y bajar")),
-         (t("Pull a double arrow", "両矢印を引っぱる", "拖动双向箭头", "양쪽 화살표 끌기", "Doppelpfeil ziehen", "Tirer une double flèche", "Tirar de una flecha doble"),
-          t("Stretch one side", "横・奥・高さを伸ばす", "拉伸一侧", "한쪽 늘이기", "Eine Seite strecken", "Étirer un côté", "Estirar un lado")),
-         (t("⌘ while dragging", "ドラッグ中に⌘", "拖动时按 ⌘", "끌면서 ⌘", "⌘ beim Ziehen", "⌘ en glissant", "⌘ al arrastrar"),
-          t("No snapping", "1mm刻みを切る", "关闭吸附", "눈금 맞춤 끄기", "Ohne Einrasten", "Sans aimantation", "Sin ajuste")),
+         (t("Straight arrow", "まっすぐな矢印", "直箭头", "곧은 화살표", "Gerader Pfeil", "Flèche droite", "Flecha recta"),
+          t("Move that way only", "その向きにだけ動かす", "只沿该方向移动", "그 방향으로만 이동", "Nur in diese Richtung", "Déplacer dans ce sens", "Mover solo en esa dirección")),
+         (t("Curved arrow", "曲がった矢印", "弯箭头", "굽은 화살표", "Gebogener Pfeil", "Flèche courbe", "Flecha curva"), grabTurn),
+         (t("Small cube", "面の小さな四角", "面上的小方块", "면의 작은 네모", "Kleiner Würfel", "Petit cube", "Cubo pequeño"),
+          t("Stretch that side", "その面を伸ばす", "拉伸该面", "그 면 늘이기", "Diese Seite strecken", "Étirer ce côté", "Estirar ese lado")),
+         (t("White dot", "真ん中の白い丸", "中间的白点", "가운데 흰 점", "Weißer Punkt", "Point blanc", "Punto blanco"), grabSize),
+         (t("Ctrl or ⌘ while dragging", "ドラッグ中にCtrlか⌘", "拖动时按 Ctrl 或 ⌘", "끌면서 Ctrl 또는 ⌘", "Ctrl oder ⌘ beim Ziehen", "Ctrl ou ⌘ en glissant", "Ctrl o ⌘ al arrastrar"),
+          t("Steps of 1 mm, 15°, 5%", "1mm・15°・5%刻み", "步进 1 mm、15°、5%", "1mm·15°·5% 단위", "Schritte: 1 mm, 15°, 5 %", "Pas de 1 mm, 15°, 5 %", "Pasos de 1 mm, 15°, 5 %")),
+         ("Q A W E R", t("Which handles are shown", "出す目印を選ぶ", "选择显示的操作柄", "보일 손잡이 고르기", "Welche Griffe erscheinen", "Poignées affichées", "Qué tiradores se ven")),
          (t("Drag empty space", "何もない所をドラッグ", "拖动空白处", "빈 곳 끌기", "Leere Fläche ziehen", "Glisser dans le vide", "Arrastrar el vacío"),
-          t("Look around", "まわりから見る", "环视", "둘러보기", "Umsehen", "Tourner autour", "Mirar alrededor")),
+          t("Slide the view", "視点をずらす", "平移视图", "시점 옮기기", "Ansicht verschieben", "Faire glisser la vue", "Desplazar la vista")),
+         (t("Two-finger scroll", "二本指でスクロール", "双指滚动", "두 손가락 스크롤", "Mit zwei Fingern scrollen", "Défiler à deux doigts", "Desplazar con dos dedos"), around),
+         (t("Drag with the right button", "右ボタンでドラッグ", "按住右键拖动", "오른쪽 버튼으로 끌기", "Mit rechter Taste ziehen", "Glisser, bouton droit", "Arrastrar, botón derecho"), around),
          (t("Pinch, mouse wheel", "ピンチ・ホイール", "捏合、滚轮", "핀치, 휠", "Aufziehen, Mausrad", "Pincer, molette", "Pellizcar, rueda"),
           t("Zoom", "拡大・縮小", "缩放", "확대 / 축소", "Zoomen", "Zoomer", "Zoom")),
          (t("Space + drag", "スペース＋ドラッグ", "空格 + 拖动", "스페이스 + 끌기", "Leertaste + Ziehen", "Espace + glisser", "Espacio + arrastrar"),
-          t("Slide the view", "視点をずらす", "平移视图", "시점 옮기기", "Ansicht verschieben", "Faire glisser la vue", "Desplazar la vista")),
+          t("Slide the view, also over a shape", "形の上でも視点をずらす", "在形状上也可平移视图", "모양 위에서도 시점 옮기기", "Ansicht verschieben, auch über Formen", "Glisser la vue, même sur une forme", "Desplazar la vista, también sobre formas")),
          ("F", frame),
          (t("Arrow keys", "矢印キー", "方向键", "방향키", "Pfeiltasten", "Flèches", "Flechas"),
           t("Nudge 1 mm (Shift 10 mm)", "1mm動かす（Shiftで10mm）", "移动 1 mm（Shift 10 mm）", "1mm 이동 (Shift 10mm)", "1 mm bewegen (Umschalt 10 mm)", "Déplacer de 1 mm (Maj : 10 mm)", "Mover 1 mm (Mayús: 10 mm)")),
@@ -312,13 +331,14 @@ enum Str {
     static var tourAddText: String { t("Click the sphere on the left.", "左の「球」をクリックします。", "点击左侧的“球体”。", "왼쪽의 ‘구’를 클릭하세요.", "Klicke links auf die Kugel.", "Cliquez sur la sphère à gauche.", "Haz clic en la esfera de la izquierda.") }
     static var tourMove: String { t("Move it", "動かす", "移动它", "움직이기", "Bewegen", "Déplacez-la", "Muévela") }
     static var tourMoveText: String {
-        t("Hold the sphere and drag it. Near the box, the two stick together.", "球をつかんでドラッグします。\n箱に近づけると、くっつきます。", "按住球体并拖动。靠近方块时，两者会粘在一起。", "구를 잡고 끌어 보세요. 상자에 가까이 가면 붙습니다.",
-          "Halte die Kugel fest und zieh sie. Nahe am Würfel kleben beide zusammen.", "Maintenez la sphère et faites-la glisser. Près de la boîte, elles se collent.", "Mantén pulsada la esfera y arrástrala. Cerca de la caja se pegan.")
+        t("Pull a straight arrow, or the sphere itself. Near the box, the two stick together.", "まっすぐな矢印か、球そのものを引っぱります。\n箱に近づけると、くっつきます。", "拖动直箭头，或直接拖动球体。靠近方块时，两者会粘在一起。", "곧은 화살표나 구 자체를 끌어 보세요. 상자에 가까이 가면 붙습니다.",
+          "Zieh an einem geraden Pfeil oder an der Kugel selbst. Nahe am Würfel kleben beide zusammen.", "Tirez une flèche droite, ou la sphère elle-même. Près de la boîte, elles se collent.", "Tira de una flecha recta o de la propia esfera. Cerca de la caja se pegan.")
     }
     static var tourMelt: String { t("Melt them", "溶かす", "让它们融化", "녹이기", "Verschmelzen", "Faites-les fondre", "Fúndelas") }
     static var tourMeltText: String { t("Pull this knob to the right.", "このつまみを右へ動かします。", "把这个滑块向右拖。", "이 손잡이를 오른쪽으로 끄세요.", "Zieh diesen Regler nach rechts.", "Tirez ce curseur vers la droite.", "Arrastra este control a la derecha.") }
     static var tourLook: String { t("Look around", "まわりから見る", "环视一圈", "둘러보기", "Umsehen", "Tournez autour", "Mira alrededor") }
-    static var tourLookText: String { t("Drag an empty spot to turn the view.", "何もない所をドラッグすると、向きが変わります。", "拖动空白处即可转动视角。", "빈 곳을 끌면 방향이 바뀝니다.", "Zieh an einer leeren Stelle, um die Ansicht zu drehen.", "Faites glisser un endroit vide pour tourner la vue.", "Arrastra un hueco vacío para girar la vista.") }
+    static var tourLookText: String { t("Scroll with two fingers to turn the view. With a mouse, drag with the right button.", "二本指でスクロールすると、向きが変わります。\nマウスなら、右ボタンでドラッグします。", "用双指滚动来转动视角。使用鼠标时，按住右键拖动。", "두 손가락으로 스크롤하면 방향이 바뀝니다. 마우스는 오른쪽 버튼으로 끄세요.",
+          "Scrolle mit zwei Fingern, um die Ansicht zu drehen. Mit der Maus: mit der rechten Taste ziehen.", "Faites défiler à deux doigts pour tourner la vue. À la souris : glissez avec le bouton droit.", "Desplaza con dos dedos para girar la vista. Con ratón: arrastra con el botón derecho.") }
     static var tourSave: String { t("Take it out", "書き出す", "导出作品", "내보내기", "Mitnehmen", "Exportez", "Llévatela") }
     static var tourSaveText: String {
         t("When you like it, Export writes a file for a 3D printer. Undo takes back any mistake.", "気に入ったら「書き出し」で、\n3Dプリント用のファイルにできます。\n失敗しても「元に戻す」で戻せます。", "满意后，用“导出”生成 3D 打印文件。出错时可以“撤销”。",

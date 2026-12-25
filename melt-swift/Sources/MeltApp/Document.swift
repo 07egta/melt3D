@@ -78,6 +78,11 @@ final class AppModel: ObservableObject {
         renderer?.setMesh(mesh)
         viewport?.redraw()
     }
+    /// Which handles the selection shows. Not while one of them is being pulled.
+    var tool: GizmoTool {
+        get { editor.tool }
+        set { if viewport?.isDragging != true { editor.tool = newValue; viewport?.toolChanged() } }
+    }
     func attach(_ v: ViewportView) {
         viewport = v
         DispatchQueue.main.async { [weak v] in
@@ -109,6 +114,7 @@ final class AppModel: ObservableObject {
         let scene = Editor.practiceScene()
         savedScene = scene; url = nil
         editor.load(scene)
+        tool = .all
         viewport?.lookAtPractice()
         tour.begin(self)
         objectWillChange.send()

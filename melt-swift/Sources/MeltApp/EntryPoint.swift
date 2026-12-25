@@ -73,7 +73,7 @@ enum Snapshot {
         renderer.setMesh(mesh)
         let size = CGSize(width: width, height: height)
         let camera = Camera().framing(ShapeGeometry.bounds(editor.allShapes.filter(\.visible)), size: size)
-        let overlay = OverlayBuilder.build(editor: editor, camera: camera, size: size, hover: nil)
+        let overlay = OverlayBuilder.build(editor: editor, camera: camera, size: size, env: editor.scene.env)
         return renderer.image(Frame(camera: camera, size: size, env: editor.scene.env, overlay: overlay, selection: editor.selection), width: width, height: height)
     }
 
@@ -116,7 +116,7 @@ enum Snapshot {
         renderer.setMesh(mesh)
         let free = Layout.free(view, inspector: !model.editor.selection.isEmpty, top: 0)
         let camera = Camera().framing(ShapeGeometry.bounds(editor.allShapes), size: view, free: free)
-        let overlay = OverlayBuilder.build(editor: model.editor, camera: camera, size: view, hover: nil)
+        let overlay = OverlayBuilder.build(editor: model.editor, camera: camera, size: view, env: model.editor.scene.env)
         if let three = renderer.image(Frame(camera: camera, size: view, env: editor.scene.env, overlay: overlay, selection: model.editor.selection),
                                       width: Int(view.width), height: height) {
             ctx.draw(three, in: CGRect(x: 0, y: 0, width: view.width, height: view.height))

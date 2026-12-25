@@ -49,9 +49,9 @@ enum SelfTest {
                 let to = CGPoint(x: from.x + 37, y: from.y - 23)
                 let before = e.shape(id)!.pos
                 // the first move switches to the vertical plane from where the pointer is
-                drag.update(from, DragModifiers(shift: shift, command: true))
+                drag.update(from, DragModifiers(shift: shift))
                 check(len(e.shape(id)!.pos - before) < 0.01, "no jump at start (yaw \(yaw) pitch \(pitch) shift \(shift))")
-                drag.update(to, DragModifiers(shift: shift, command: true))
+                drag.update(to, DragModifiers(shift: shift))
                 let delta = e.shape(id)!.pos - before
                 let now = cam.project(grab + delta, size: size)!
                 let flat = !shift && abs(cam.forward.z) > 0.12
@@ -62,7 +62,7 @@ enum SelfTest {
                     check(abs(delta.x) < 1e-4 && abs(delta.y) < 1e-4, "shift drag is vertical only")
                     if abs(pitch) < 0.7 { check(abs(now.y - to.y) < 4, "height follows pointer (yaw \(yaw) pitch \(pitch))") }
                 }
-                drag.update(to, DragModifiers(shift: shift))
+                drag.update(to, DragModifiers(shift: shift, snap: true))
                 let p = e.shape(id)!.pos
                 if shift { check(p.z == p.z.rounded(), "height snaps to whole mm") }
                 else { check(p.x == p.x.rounded() && p.y == p.y.rounded(), "position snaps to whole mm") }
@@ -72,97 +72,125 @@ enum SelfTest {
         }
     }
 
+    /// Pulls one handle by some points and gives the shape back.
+    static func pull(_ part: GizmoPart, by d: CGPoint, tool: GizmoTool = .all, rot: V3 = V3(), snap: Bool = false, shift: Bool = false,
+                     _ cam: Camera, _ size: CGSize, _ also: (Editor, UUID) -> Void = { _, _ in }) -> (before: Shape, after: Shape, g: Gizmo) {
+        let (e, id) = box()
+        e.update([id]) { $0.rot = rot }
+        also(e, id)
+        e.tool = tool
+        let undo = e.undoStack.count, before = e.shape(id)!, g = Gizmo(editor: e, camera: cam, size: size)!
+        // a place on that handle where it is the one that is hit
+        let along = { (a: CGPoint, b: CGPoint) in stride(from: CGFloat(1), to: 0.1, by: -0.02).map { CGPoint(x: a.x + (b.x - a.x) * $0, y: a.y + (b.y - a.y) * $0) } }
+        var places: [CGPoint] = []
+        switch part {
+        case .axis(let i): places = g.ends[i].map { along(g.at, $0) } ?? []
+        case .plane(let i): places = g.planes[i].map { q in [CGPoint(x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2)] } ?? []
+        case .arc(let i): places = g.arcs[i]
+        case .face(let k): places = [g.faces[k]].compactMap { $0 }
+        case .middle: places = [g.at]
+        }
+        guard let start = places.first(where: { g.hit($0) == part }) else { check(false, "\(part) can be reached in \(tool)"); return (before, before, g) }
+        let drag = DragSession(editor: e, camera: cam, size: size, start: start, mode: .part(part, shift: shift))!
+        drag.update(start, DragModifiers())
+        let still = e.shape(id)!
+        check(len(still.pos - before.pos) + len(still.scale - before.scale) + len(still.size - before.size) + len(still.rot - before.rot) < 0.01, "no jump when \(part) is grabbed")
+        for n in 1...10 { drag.update(CGPoint(x: start.x + d.x * CGFloat(n) / 10, y: start.y + d.y * CGFloat(n) / 10), DragModifiers(shift: shift, snap: snap)) }
+        drag.end()
+        if d != .zero { check(e.undoStack.count == undo + 1, "one pull of \(part) is one step") }
+        return (before, e.shape(id)!, g)
+    }
+
     static func gizmoDrags(_ size: CGSize) {
         let cam = Camera(yaw: 0.7, pitch: 0.55)
         for i in 0..<3 {
-            let (e, id) = box()
-            let g = Gizmo(editor: e, camera: cam, size: size)!
-            guard let h = g.stretch(i) else { check(false, "stretch handle \(i) visible"); continue }
-            check(g.hit(h.at) == .stretch(i), "stretch handle \(i) is hit (\(String(describing: g.hit(h.at))))")
-            let drag = DragSession(editor: e, camera: cam, size: size, start: h.at, mode: .part(.stretch(i)))!
-            drag.update(h.at, DragModifiers())
-            check(len(e.shape(id)!.size - V3(30, 30, 30)) < 0.001, "no jump when a side is grabbed")
-            drag.update(CGPoint(x: h.at.x + h.dir.x * 40, y: h.at.y + h.dir.y * 40), DragModifiers())
-            drag.end()
-            let s = e.shape(id)!, long = s.size[i]
-            check(long > 34 && long == long.rounded() && s.size[(i + 1) % 3] == 30 && s.size[(i + 2) % 3] == 30, "side \(i) grows alone (\(s.size))")
-            let still = V3(0, 0, 15) - g.axes[i] * (g.side(i) * 15), now = s.pos - g.axes[i] * (g.side(i) * long / 2)
-            check(len(still - now) < 0.001, "the opposite side stays (\(now))")
-            check(e.undoStack.count == 1, "stretching is one step")
-
-            let (r, rid) = box()
-            let rg = Gizmo(editor: r, camera: cam, size: size)!
-            func on(_ deg: Float) -> CGPoint {
-                let a = radians(deg)
-                let p = rg.hub(i) + (Gizmo.axis((i + 1) % 3) * cos(a) + Gizmo.axis((i + 2) % 3) * sin(a)) * rg.radius(i)
-                return cam.project(p, size: size)!
+            let j = (i + 1) % 3, k = (i + 2) % 3
+            // an arrow: that way only, and the point held stays under the pointer
+            var r = pull(.axis(i), by: CGPoint(x: 30, y: -24), cam, size)
+            var d = r.after.pos - r.before.pos
+            check(abs(d[i]) > 3 && abs(d[j]) < 1e-3 && abs(d[k]) < 1e-3 && r.after.size == r.before.size, "arrow \(i) moves that way only (\(d))")
+            r = pull(.axis(i), by: CGPoint(x: 30, y: -24), snap: true, cam, size)
+            check(r.after.pos == r.after.pos.rounded(.toNearestOrAwayFromZero), "whole millimetres with Ctrl (\(r.after.pos))")
+            // a square: in its plane only
+            r = pull(.plane(i), by: CGPoint(x: 26, y: 14), cam, size)
+            d = r.after.pos - r.before.pos
+            check(abs(d[i]) < 1e-3 && abs(d[j]) + abs(d[k]) > 3, "square \(i) moves in its plane (\(d))")
+            // the cubes: one side grows, the one across from it stays
+            for side in 0..<2 {
+                let part = GizmoPart.face(i * 2 + side), sign: Float = side == 1 ? 1 : -1
+                for rot in [V3(), V3(20, 0, 35)] {
+                    let g = pull(part, by: .zero, rot: rot, cam, size).g, at = g.faces[i * 2 + side]!, l = max(hypot(at.x - g.at.x, at.y - g.at.y), 1)
+                    let way = CGPoint(x: (at.x - g.at.x) / l * 30, y: (at.y - g.at.y) / l * 30)
+                    r = pull(part, by: way, rot: rot, cam, size)
+                    let was = ShapeGeometry.half(r.before), now = ShapeGeometry.half(r.after)
+                    check(now[i] > was[i] + 1 && abs(now[j] - was[j]) < 1e-3 && abs(now[k] - was[k]) < 1e-3, "\(part) stretches one way (\(was) to \(now))")
+                    let far = r.before.pos - g.local[i] * (sign * was[i]), then = r.after.pos - g.local[i] * (sign * now[i])
+                    check(len(far - then) < 0.001, "the face across from \(part) stays (\(len(far - then)))")
+                }
             }
-            let turn = DragSession(editor: r, camera: cam, size: size, start: on(10), mode: .part(.ring(i)))!
-            turn.update(on(30), DragModifiers())
-            turn.update(on(57), DragModifiers())
-            turn.end()
-            var expected = V3(); expected[i] = 45
-            let m = rotation(r.shape(rid)!.rot), want = rotation(expected)
-            check(len(m.r0 - want.r0) + len(m.r1 - want.r1) + len(m.r2 - want.r2) < 0.01, "ring \(i) turns in steps of 15 (\(r.shape(rid)!.rot))")
-            check(r.undoStack.count == 1, "ring drag is one step")
+            // a curved arrow and a ring: about the world's axis, also when it was turned before
+            for tool in [GizmoTool.all, .turn] {
+                r = pull(.arc(i), by: CGPoint(x: 24, y: 30), tool: tool, rot: V3(20, 30, 40), cam, size)
+                let m = rotation(r.after.rot) * rotation(r.before.rot).transposed, rows = [m.r0, m.r1, m.r2]
+                check(abs(rows[i][i] - 1) < 0.001 && rows[j][j] < 0.995, "\(tool): arc \(i) turns about the world's axis (\(rows[i]), \(rows[j]))")
+                check(len(r.after.pos - r.before.pos) < 0.001, "it turns where it stands")
+            }
+            r = pull(.arc(i), by: CGPoint(x: 24, y: 30), snap: true, cam, size)
+            check(abs(r.after.rot[i] / 15 - (r.after.rot[i] / 15).rounded()) < 0.001 && r.after.rot[i] != 0, "steps of 15 degrees with Ctrl (\(r.after.rot))")
+            // the size tool: an arrow stretches to both sides
+            r = pull(.axis(i), by: CGPoint(x: (r.g.ends[i]!.x - r.g.at.x) / 2, y: (r.g.ends[i]!.y - r.g.at.y) / 2), tool: .size, cam, size)
+            let f = ShapeGeometry.half(r.after) / ShapeGeometry.half(r.before)
+            check(abs(f[i] - 1.5) < 0.01 && abs(f[j] - 1) < 1e-3 && abs(f[k] - 1) < 1e-3 && len(r.after.pos - r.before.pos) < 0.001, "size arrow \(i) stretches about the middle (\(f))")
+        }
+        // the middle: bigger to the upper right by the original's rule, about its own middle; with Shift it moves
+        var r = pull(.middle, by: CGPoint(x: 50, y: -40), cam, size)
+        let grown = exp(Float(90) / 160)
+        check(len(r.after.size / r.before.size - V3(repeating: grown)) < 0.001 && r.after.pos == r.before.pos, "the middle grows all sides (\(r.after.size))")
+        r = pull(.middle, by: CGPoint(x: 50, y: -40), snap: true, cam, size)
+        check(abs(r.after.size.x / r.before.size.x - 1.75) < 0.001, "steps of 0.05 with Ctrl (\(r.after.size.x))")
+        r = pull(.middle, by: CGPoint(x: 50, y: -40), shift: true, cam, size)
+        check(r.after.size == r.before.size && abs(dot3(r.after.pos - r.before.pos, cam.forward)) < 0.01 && len(r.after.pos - r.before.pos) > 5, "with Shift it moves in the plane of the picture")
+        // each tool shows its own handles
+        do {
+            let (e, _) = box()
+            func shown(_ t: GizmoTool) -> Gizmo? { e.tool = t; return Gizmo(editor: e, camera: cam, size: size) }
+            check(shown(.select) == nil, "no handles in the select tool")
+            let m = shown(.move)!, t = shown(.turn)!, s = shown(.size)!, a = shown(.all)!
+            check(m.faces.isEmpty && m.arcs.allSatisfy(\.isEmpty) && m.planes.allSatisfy { $0 != nil }, "the move tool has arrows and squares")
+            check(t.faces.isEmpty && t.arcs.allSatisfy { $0.count == 57 } && t.hit(t.at) == nil, "the turn tool has three rings")
+            check(s.faces.count == 6 && s.arcs.allSatisfy(\.isEmpty) && s.planes.allSatisfy { $0 == nil }, "the size tool has cubes")
+            check(a.faces.count == 6 && a.arcs.allSatisfy { $0.count == 21 } && a.planes.allSatisfy { $0 != nil } && a.corners.count == 8, "everything at once")
+            check(a.ends.allSatisfy { hypot($0!.x - a.at.x, $0!.y - a.at.y) < 100 }, "an arrow is about 78 points long")
+        }
+        // several shapes: no box, and they turn and grow about their middle
+        do {
+            var scene = Editor.emptyScene()
+            var p = Shape(.Box, pos: V3(-20, 0, 15)), q = Shape(.Sphere, pos: V3(20, 0, 15))
+            p.blend = 0; q.blend = 0
+            scene.groups[0].shapes = [p, q]
+            let e = Editor(scene); e.select([p.id, q.id])
+            let g = Gizmo(editor: e, camera: cam, size: size)!
+            check(g.faces.isEmpty && len(g.center - V3(0, 0, 15)) < 0.001 && g.hit(g.at) == .middle, "several shapes have no cubes, and one middle")
+            let grow = DragSession(editor: e, camera: cam, size: size, start: g.at, mode: .part(.middle, shift: false))!
+            grow.update(CGPoint(x: g.at.x + 160 * CGFloat(log(2.0)), y: g.at.y), DragModifiers()); grow.end()
+            check(len(e.shape(p.id)!.pos - V3(-40, 0, 15)) < 0.01 && len(e.shape(q.id)!.pos - V3(40, 0, 15)) < 0.01, "they grow about their middle (\(e.shape(p.id)!.pos))")
         }
         for rot in [V3(30, 40, 50), V3(10, 90, 0), V3(-120, -90, 33), V3(170, 5, -170)] {
             let a = rotation(rot), b = rotation(eulerAngles(a))
             check(len(a.r0 - b.r0) + len(a.r1 - b.r1) + len(a.r2 - b.r2) < 0.01, "angles survive the round trip \(rot)")
         }
-        // a turned shape is stretched in its own direction, a model of several parts as a whole
-        do {
-            let (e, id) = box()
-            e.update([id]) { $0.rot = V3(0, 0, 45) }
-            let g = Gizmo(editor: e, camera: cam, size: size)!
-            check(abs(abs(g.axes[0].x) - 0.7071) < 0.001, "handles follow a turned shape")
-            for k in Kind.addable {
-                let s = Shape(k, pos: V3(0, 0, 20)), h = ShapeGeometry.half(s)
-                for i in 0..<3 {
-                    var f = V3(repeating: 1); f[i] = 1.5
-                    let t = ShapeGeometry.half(ShapeGeometry.stretched(s, f))
-                    check(abs(t[i] - h[i] * 1.5) < 0.02 * h[i] && abs(t[(i + 1) % 3] - h[(i + 1) % 3]) < 0.01, "\(k) gets longer in direction \(i) (\(h) to \(t))")
-                }
+        for k in Kind.addable {
+            let s = Shape(k, pos: V3(0, 0, 20)), h = ShapeGeometry.half(s)
+            for i in 0..<3 {
+                var f = V3(repeating: 1); f[i] = 1.5
+                let t = ShapeGeometry.half(ShapeGeometry.stretched(s, f))
+                check(abs(t[i] - h[i] * 1.5) < 0.02 * h[i] && abs(t[(i + 1) % 3] - h[(i + 1) % 3]) < 0.01, "\(k) gets longer in direction \(i) (\(h) to \(t))")
             }
-            var a = Shape(.Box, pos: V3(-20, 0, 15)), b = Shape(.Box, pos: V3(20, 0, 15))
-            a.size = V3(20, 20, 30); b.size = V3(10, 30, 30); b.rot = V3(0, 0, 90)
-            let far = [a, b].map { ShapeGeometry.stretched($0, along: V3(1, 0, 0), from: V3(-30, 0, 0), by: 2) }
-            check(far[0].size == V3(40, 20, 30) && abs(far[0].pos.x + 10) < 0.001 && abs(far[1].size.y - 60) < 0.01 && abs(far[1].pos.x - 70) < 0.001, "a model stretches as a whole (\(far.map(\.size)))")
         }
-        for i in 0..<3 {
-            let (e, _) = box()
-            let g = Gizmo(editor: e, camera: cam, size: size)!, arc = g.arc(i)
-            check(arc.count == 13 && g.hit(arc[6]) == .ring(i), "the turning arrow \(i) is hit")
-            // pulled along itself by its own length it turns by the angle it spans
-            let spans = degrees(min(g.unit * 24 / g.radius(i), 0.6)) * 2
-            let turn = DragSession(editor: e, camera: cam, size: size, start: arc[0], mode: .part(.ring(i)))!
-            var free = DragModifiers(); free.command = true
-            for p in arc.dropFirst() { turn.update(p, free) }
-            turn.end()
-            let r = e.allShapes[0].rot
-            check(abs(abs(r[i]) - spans) < 1.5, "arrow \(i) follows the pointer (\(r), \(spans) wanted)")
-        }
-        do {
-            let (e, id) = box()
-            let g = Gizmo(editor: e, camera: cam, size: size)!, l = g.lift!
-            let mid = CGPoint(x: (l.from.x + l.to.x) / 2, y: (l.from.y + l.to.y) / 2)
-            check(g.hit(mid) == .lift, "the lifting arrow is hit")
-            let drag = DragSession(editor: e, camera: cam, size: size, start: mid, mode: .part(.lift))!
-            drag.update(CGPoint(x: mid.x, y: mid.y - 40), DragModifiers())
-            drag.end()
-            let p = e.shape(id)!.pos
-            check(p.x == 0 && p.y == 0 && p.z > 20 && p.z == p.z.rounded(), "it lifts straight up (\(p))")
-        }
-        let (e, id) = box()
-        let g = Gizmo(editor: e, camera: cam, size: size)!
-        let h = g.scaleHandle!, c = cam.project(g.center, size: size)!
-        check(g.hit(h) == .scale, "square handle is hit")
-        let drag = DragSession(editor: e, camera: cam, size: size, start: h, mode: .part(.scale))!
-        drag.update(CGPoint(x: c.x + (h.x - c.x) * 2, y: c.y + (h.y - c.y) * 2), DragModifiers())
-        drag.end()
-        check(e.shape(id)!.size == V3(60, 60, 60), "square handle doubles the box (\(e.shape(id)!.size))")
-        check(abs(e.shape(id)!.pos.z - 30) < 0.001, "and it stays on the floor")
-        check(g.hit(c) == nil, "the middle is free for dragging the shape")
+        var a = Shape(.Box, pos: V3(-20, 0, 15)), b = Shape(.Box, pos: V3(20, 0, 15))
+        a.size = V3(20, 20, 30); b.size = V3(10, 30, 30); b.rot = V3(0, 0, 90)
+        let far = [a, b].map { ShapeGeometry.stretched($0, along: V3(1, 0, 0), from: V3(-30, 0, 0), by: 2) }
+        check(far[0].size == V3(40, 20, 30) && abs(far[0].pos.x + 10) < 0.001 && abs(far[1].size.y - 60) < 0.01 && abs(far[1].pos.x - 70) < 0.001, "a model stretches as a whole (\(far.map(\.size)))")
     }
 
     static func history() {

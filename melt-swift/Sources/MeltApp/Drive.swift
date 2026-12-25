@@ -22,6 +22,8 @@ enum Drive {
         override var isMainWindow: Bool { true }
         override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }
     }
+    /// SwiftUI takes drags only in the app in front. This one believes it is, and leaves the real front to the user.
+    private final class Stage: NSApplication { override var isActive: Bool { true } }
     private final class Times: @unchecked Sendable {
         private let lock = NSLock()
         private var asked: [Int: UInt64] = [:], waits: [Double] = []
@@ -37,6 +39,17 @@ enum Drive {
         let window: NSWindow
         let host: NSHostingView<AnyView>
         var slowest = 0.0, events = 0, total = 0.0
+        /// Somebody may be using this Mac meanwhile: the window hears nothing of the real pointer and cannot be seen.
+        /// A corner of it stays on the screen, or it would not be drawn.
+        static func hide(_ w: NSWindow) {
+            w.ignoresMouseEvents = true
+            w.isOpaque = false
+            w.alphaValue = 0.01
+            w.level = .floating
+            w.setFrameOrigin(corner(w.frame.size))
+            w.orderFront(nil)
+        }
+        private static func corner(_ size: NSSize) -> NSPoint { NSPoint(x: 8 - size.width, y: 8 - size.height) }
 
         init(_ scene: MeltCore.Scene, width: Int, height: Int) {
             model = AppModel(scene: scene, persistent: false)
@@ -45,8 +58,7 @@ enum Drive {
             window = Plain(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = host
             model.window = window
-            // far away from every screen, and never in front of what the user is doing
-            window.orderBack(nil)
+            Rig.hide(window)
             host.layoutSubtreeIfNeeded()
             // how long the main thread works each time it wakes up
             let watch = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { [unowned self] _, what in
@@ -62,7 +74,7 @@ enum Drive {
         }
         func resize(_ size: CGSize) async {
             host.rootView = AnyView(ContentView(model: model).frame(width: size.width, height: size.height))
-            window.setFrame(NSRect(origin: .zero, size: size), display: true)
+            window.setFrame(NSRect(origin: Rig.corner(size), size: size), display: true)
             await rest(0.5)
         }
         private var woke: UInt64 = 0, number = 0
@@ -97,6 +109,12 @@ enum Drive {
             events += 1
             await rest(0.012)
         }
+        func type(_ key: String) async {
+            guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                           context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "q" ? 12 : 0) else { return }
+            Drive.check(model.key(e), "the key \(key.uppercased()) is taken")
+            await rest(0.05)
+        }
         func click(_ p: CGPoint, clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) async {
             for n in 1...clicks { await send(.leftMouseDown, p, clicks: n, flags); await rest(0.02); await send(.leftMouseUp, p, clicks: n, flags) }
             await rest(0.1)
@@ -117,7 +135,13 @@ enum Drive {
         }
         /// Where a control is, by the name a screen reader says.
         func find(_ label: String, _ nth: Int = 0) -> CGRect? { element(label, nth)?.frame }
+        func has(_ label: String) -> Bool { !elements(label).isEmpty }
         private func element(_ label: String, _ nth: Int) -> (frame: CGRect, it: NSObject)? {
+            let hits = elements(label)
+            if hits.count <= nth { Drive.check(false, "there is a control called \"\(label)\""); return nil }
+            return hits[nth]
+        }
+        private func elements(_ label: String) -> [(frame: CGRect, it: NSObject)] {
             var hits: [(frame: CGRect, it: NSObject)] = []
             func look(_ e: Any, _ depth: Int) {
                 // the elements SwiftUI makes answer to these names without declaring the protocol
@@ -131,8 +155,7 @@ enum Drive {
                 for c in value("accessibilityChildren") as? [Any] ?? [] { look(c, depth + 1) }
             }
             look(host, 0)
-            if hits.count <= nth { Drive.check(false, "there is a control called \"\(label)\""); return nil }
-            return hits[nth]
+            return hits
         }
         func press(_ label: String, _ nth: Int = 0) async {
             if let r = find(label, nth) { await click(CGPoint(x: r.midX, y: r.midY)) }
@@ -165,6 +188,31 @@ enum Drive {
             model.viewport?.scrollWheel(with: e)
         }
         func gizmo() -> Gizmo? { Gizmo(editor: model.editor, camera: model.camera, size: model.viewport!.bounds.size) }
+        /// The handle that a picture shows under the pointer.
+        var glow: GizmoPart?
+        /// A place where the shape itself is under the pointer and no handle is.
+        func clay(_ id: UUID) -> CGPoint {
+            let size = model.viewport!.bounds.size, g = gizmo(), c = screen(ShapeGeometry.middle(model.editor.shape(id)!))
+            for r in stride(from: 0.0, to: 160, by: 6) {
+                for a in stride(from: 0.0, to: 6.28, by: 0.3) {
+                    let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+                    if g?.hit(p) == nil && model.editor.pick(model.camera.ray(p, size: size))?.id == id { return p }
+                }
+            }
+            Drive.check(false, "the shape can be reached between its handles")
+            return c
+        }
+        /// A place on an arrow, a square or a curve where nothing else is in front of it.
+        func handle(_ part: GizmoPart) -> CGPoint? {
+            guard let g = gizmo() else { return nil }
+            switch part {
+            case .axis(let i): return g.ends[i].flatMap { e in stride(from: 1.0, to: 0.1, by: -0.02).map { CGPoint(x: g.at.x + (e.x - g.at.x) * $0, y: g.at.y + (e.y - g.at.y) * $0) }.first { g.hit($0) == part } }
+            case .plane(let i): return g.planes[i].map { CGPoint(x: ($0[0].x + $0[2].x) / 2, y: ($0[0].y + $0[2].y) / 2) }.flatMap { g.hit($0) == part ? $0 : nil }
+            case .arc(let i): return g.arcs[i].first { g.hit($0) == part }
+            case .face(let k): return g.faces.isEmpty ? nil : g.faces[k].flatMap { g.hit($0) == part ? $0 : nil }
+            case .middle: return g.at
+            }
+        }
         func screen(_ p: V3) -> CGPoint { model.camera.project(p, size: model.viewport!.bounds.size) ?? .zero }
 
         func shoot(_ name: String, _ folder: String?) async {
@@ -179,7 +227,7 @@ enum Drive {
                   let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
             r.setMesh(mesh)
-            let overlay = OverlayBuilder.build(editor: model.editor, camera: model.camera, size: size, hover: nil)
+            let overlay = OverlayBuilder.build(editor: model.editor, camera: model.camera, size: size, env: model.viewport!.shownEnv, active: glow)
             let all = CGRect(x: 0, y: 0, width: w, height: h)
             if let three = r.image(Frame(camera: model.camera, size: size, env: model.viewport!.shownEnv, overlay: overlay, selection: model.editor.selection), width: w, height: h) { ctx.draw(three, in: all) }
             ctx.draw(ui, in: all)
@@ -193,8 +241,8 @@ enum Drive {
     nonisolated static func run(_ args: [String]) -> Int32 {
         MainActor.assumeIsolated {
             setbuf(stdout, nil)
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
+            let app = Stage.shared
+            app.setActivationPolicy(.prohibited)
             // gestures only work in a window that was there before the app started running
             let rig = Rig(Editor.welcomeScene(), width: 1200, height: 776)
             RunLoop.main.run(until: Date().addingTimeInterval(0.5))
@@ -203,13 +251,33 @@ enum Drive {
         }
         return 1
     }
+    /// Everything, or the parts named after the folder. They need nothing from each other, so they can run side by side.
     private static func steps(_ rig: Rig, _ args: [String]) async -> Int32 {
-        let folder = args.first
+        let folder = args.first, parts = args.count > 1 ? Array(args.dropFirst()) : ["hands", "panels", "tutorial", "looks"]
         await rig.rest(1.5)
         rig.calibrate()
+        // the first click after that is lost, so it goes to a place where it does nothing
+        await rig.click(CGPoint(x: 820, y: 110))
         if rig.locked { print("     the screen is locked: sliders and tiles are worked like a screen reader does, not pulled") }
-        let e = rig.model.editor
-        let ball = e.allShapes[0].id, box = e.allShapes[1].id
+        for part in parts {
+            rig.model.newForTest(); rig.model.editor.load(Editor.welcomeScene()); await rig.rest(0.3)
+            rig.model.viewport?.frameShapes(animated: false)
+            if part != "hands" { await rig.readNames() }
+            switch part {
+            case "hands": await hands(rig, folder)
+            case "panels": await panels(rig, folder)
+            case "tutorial": await tutorial(rig, folder)
+            case "looks": await looks(rig, folder)
+            default: check(false, "there is a part called \(part)")
+            }
+        }
+        print(failed == 0 ? "every step worked" : "\(failed) steps failed")
+        return failed == 0 ? 0 : 1
+    }
+
+    /// The pointer in the 3D view: taking, moving, and every handle.
+    private static func hands(_ rig: Rig, _ folder: String?) async {
+        let e = rig.model.editor, ball = e.allShapes[0].id, box = e.allShapes[1].id
         await rig.shoot("01-start", folder)
         check(rig.model.viewport?.bounds.size == rig.host.bounds.size, "the 3D view fills the window (\(rig.model.viewport?.frame ?? .zero))")
 
@@ -227,7 +295,7 @@ enum Drive {
         rig.measure()
         await rig.drag(from, to)
         let moved = e.shape(box)!.pos - was
-        check(len(moved) > 5 && moved.z == 0, "dragging the box slides it on the floor (\(moved.x), \(moved.y))")
+        check(len(moved) > 5 && abs(moved.z) < 1e-3, "dragging the box slides it on the floor (\(moved.x), \(moved.y))")
         check(e.selection == [box] && e.undoStack.count == 1, "the drag selects it and is one undo step")
         let sorted = times.sorted
         if !sorted.isEmpty {
@@ -240,66 +308,103 @@ enum Drive {
 
         // up and down, and off the grid
         rig.model.frame(); await rig.rest(0.5)
-        let a = rig.screen(was + V3(6, -10, 8))
+        let a = rig.clay(box)
         await rig.drag(a, CGPoint(x: a.x, y: a.y - 80), .shift)
         check(e.shape(box)!.pos.z > was.z + 3, "Shift + drag lifts it")
         rig.model.undo()
 
-        // the handles: each side out and in, all sides, up, and a turn
+        // the handles, one by one
         rig.model.frame(); await rig.rest(0.5)
-        for i in 0..<3 {
-            guard let h = rig.gizmo()?.stretch(i) else { check(false, "side \(i) has a handle"); continue }
-            let old = ShapeGeometry.half(e.shape(box)!) * 2, far = rig.gizmo()!.center - rig.gizmo()!.axes[i] * rig.gizmo()!.side(i) * old[i] / 2
-            await rig.drag(h.at, CGPoint(x: h.at.x + h.dir.x * 60, y: h.at.y + h.dir.y * 60))
+        await rig.shoot("03-handles", folder)
+        for k in 0..<6 {
+            let i = k / 2, side: Float = k % 2 == 1 ? 1 : -1
+            guard let g = rig.gizmo(), let h = rig.handle(.face(k)) else { check(false, "side \(k) has a cube that can be reached"); continue }
+            let old = ShapeGeometry.half(e.shape(box)!) * 2, far = g.center - g.local[i] * side * old[i] / 2, l = max(hypot(h.x - g.at.x, h.y - g.at.y), 1)
+            await rig.drag(h, CGPoint(x: h.x + (h.x - g.at.x) / l * 50, y: h.y + (h.y - g.at.y) / l * 50))
             let new = ShapeGeometry.half(e.shape(box)!) * 2
             check(new[i] > old[i] + 3 && abs(new[(i + 1) % 3] - old[(i + 1) % 3]) < 0.01 && abs(new[(i + 2) % 3] - old[(i + 2) % 3]) < 0.01,
-                  "\(Str.extent(i)): pulling its handle changes only that (\(old[i]) to \(new[i]))")
-            let g = rig.gizmo()!, stays = g.center - g.axes[i] * g.side(i) * new[i] / 2
-            check(len(stays - far) < 0.6, "the other side stays where it was (off by \(len(stays - far)) mm)")
-            if i == 0 { await rig.shoot("03-stretched", folder) }
+                  "\(Str.extent(i)): pulling a cube changes only that (\(old[i]) to \(new[i]))")
+            let stays = rig.gizmo()!.center - g.local[i] * side * new[i] / 2
+            check(len(stays - far) < 0.01, "the other side stays where it was (off by \(len(stays - far)) mm)")
+            if k == 1 { rig.glow = .face(1); await rig.shoot("03-stretched", folder); rig.glow = nil }
             rig.model.undo()
         }
-        if let h = rig.gizmo()?.scaleHandle {
+        for i in 0..<3 {
+            if let h = rig.handle(.axis(i)) {
+                await rig.drag(h, CGPoint(x: h.x + (i == 2 ? 0 : 50), y: h.y - (i == 2 ? 50 : 0)))
+                let d = e.shape(box)!.pos - was
+                check(abs(d[i]) > 3 && abs(d[(i + 1) % 3]) < 0.01 && abs(d[(i + 2) % 3]) < 0.01, "arrow \(i) moves it that way only (\(d))")
+                rig.model.undo()
+            } else { check(false, "arrow \(i) can be reached") }
+            if let h = rig.handle(.arc(i)) {
+                await rig.drag(h, CGPoint(x: h.x + 30, y: h.y + 40))
+                check(abs(e.shape(box)!.rot[i]) > 5, "curved arrow \(i) turns it (\(e.shape(box)!.rot))")
+                if i == 2 { rig.glow = .arc(2); await rig.shoot("03-turned", folder); rig.glow = nil }
+                rig.model.undo()
+            } else { check(false, "curved arrow \(i) can be reached") }
+            if let h = rig.handle(.plane(i)) {
+                await rig.drag(h, CGPoint(x: h.x + 40, y: h.y + 20), .control)
+                let p = e.shape(box)!.pos
+                check(len(p - was) > 3 && p == p.rounded(.toNearestOrAwayFromZero), "square \(i) moves it, with Ctrl by whole millimetres (\(p))")
+                rig.model.undo()
+            } else { check(false, "square \(i) can be reached") }
+        }
+        if let g = rig.gizmo() {
             let old = ShapeGeometry.half(e.shape(box)!)
-            await rig.drag(h, CGPoint(x: h.x + 40, y: h.y - 40))
+            await rig.drag(g.at, CGPoint(x: g.at.x + 40, y: g.at.y - 40))
             let k = ShapeGeometry.half(e.shape(box)!) / old
-            check(k.x > 1.1 && abs(k.x - k.y) < 0.01 && abs(k.x - k.z) < 0.01, "the corner handle grows all sides (\(k.x) times)")
+            check(abs(k.x - exp(0.5)) < 0.01 && abs(k.x - k.y) < 0.01 && abs(k.x - k.z) < 0.01, "the white dot grows all sides (\(k.x) times)")
             rig.model.undo()
-        } else { check(false, "there is a corner handle") }
-        if let l = rig.gizmo()?.lift {
-            await rig.drag(l.to, CGPoint(x: l.to.x, y: l.to.y - 50))
-            check(e.shape(box)!.pos.z > was.z + 3, "the arrow lifts it")
-            rig.model.undo()
-        } else { check(false, "there is an arrow") }
-        if let arc = rig.gizmo()?.arc(2), arc.count > 8 {
-            await rig.drag(arc[6], CGPoint(x: arc[6].x + 70, y: arc[6].y))
-            check(abs(e.shape(box)!.rot.z) > 5, "the arc at its foot turns it (\(e.shape(box)!.rot.z)°)")
-            rig.model.undo()
-        } else { check(false, "there is an arc") }
+        }
+        for t in GizmoTool.allCases {
+            if t != .select { rig.model.tool = t }
+            else {
+                await rig.type("q")
+                check(e.tool == .select && rig.gizmo() == nil, "Q puts the handles away")
+            }
+            await rig.shoot("03-tool-\(t.rawValue)", folder)
+        }
+        await rig.type("a")
+        check(e.tool == .all && rig.gizmo() != nil, "A brings them back")
 
-        await rig.readNames()
-
-        // empty space turns the view, a click on it lets go
-        let yaw = rig.model.camera.yaw, empty = CGPoint(x: 820, y: 110)
+        // one finger on empty space slides the view, a click on it lets go
+        let start = rig.model.camera, empty = CGPoint(x: 820, y: 110)
+        let held = rig.screen(ShapeGeometry.middle(e.shape(box)!))
         await rig.drag(empty, CGPoint(x: 700, y: 130))
-        check(rig.model.camera.yaw != yaw && e.undoStack.isEmpty, "dragging empty space turns the view only")
+        let slid = rig.screen(ShapeGeometry.middle(e.shape(box)!))
+        check(rig.model.camera.yaw == start.yaw && rig.model.camera.pitch == start.pitch && rig.model.camera.distance == start.distance && e.undoStack.isEmpty, "dragging empty space does not turn the view")
+        check(abs(slid.x - held.x + 120) < 12 && abs(slid.y - held.y - 20) < 12, "it slides the picture along with the finger (\(slid.x - held.x), \(slid.y - held.y))")
+        // two fingers turn it, about the same spot
+        let target = rig.model.camera.target
+        for _ in 0..<10 { rig.scroll(CGPoint(x: 600, y: 300), 6, 2); await rig.rest(0.01) }
+        check(abs(rig.model.camera.yaw - start.yaw) > 0.3 && rig.model.camera.pitch != start.pitch, "two fingers turn the view (\(rig.model.camera.yaw - start.yaw))")
+        check(len(rig.model.camera.target - target) < 1e-4 && rig.model.camera.distance == start.distance, "and neither slide nor zoom it")
+        // so does the right button of a mouse
+        let before = rig.model.camera
+        await rig.send(.rightMouseDown, empty)
+        for i in 1...10 { await rig.send(.rightMouseDragged, CGPoint(x: empty.x - 6 * CGFloat(i), y: empty.y)) }
+        await rig.send(.rightMouseUp, CGPoint(x: empty.x - 60, y: empty.y)); await rig.rest(0.1)
+        check(abs(rig.model.camera.yaw - before.yaw) > 0.3 && len(rig.model.camera.target - before.target) < 1e-4, "the right button of a mouse turns it too")
         await rig.click(empty)
         check(e.selection.isEmpty, "a click on nothing deselects")
         await rig.rest(0.4)
-        let turned = rig.model.camera.yaw
+        let there = rig.model.camera.target
         await rig.drag(CGPoint(x: 1100, y: 300), CGPoint(x: 1000, y: 300))
-        check(rig.model.camera.yaw != turned, "where the inspector was, the view can be turned again")
+        check(len(rig.model.camera.target - there) > 1, "where the inspector was, the view can be held again")
         let far = rig.model.camera
         rig.scroll(CGPoint(x: 600, y: 300), 0, 3, lines: true)
         check(rig.model.camera != far, "the wheel zooms")
 
         // the right button
         rig.model.frame(); await rig.rest(0.5)
-        let names = rig.model.viewport!.menu(at: rig.screen(was + V3(6, -10, 8))).items.map(\.title)
+        let names = rig.model.viewport!.menu(at: rig.clay(box)).items.map(\.title)
         check(names.contains(Str.duplicate) && names.contains(Str.delete) && e.selection == [box], "a right click on a shape takes it and offers what can be done (\(names.filter { !$0.isEmpty }.joined(separator: ", ")))")
         check(rig.model.viewport!.menu(at: empty).items.count == 2, "a right click on nothing offers to show or take everything")
-        e.select([]); await rig.rest(0.4)
+    }
 
+    /// The cards around it: sliders, tiles, the inspector, a library model.
+    private static func panels(_ rig: Rig, _ folder: String?) async {
+        let e = rig.model.editor, ball = e.allShapes[0].id
         // the melt slider: from its knob to the right
         rig.model.frame(); await rig.rest(0.4)
         let melt = e.scene.melt.amount
@@ -346,12 +451,7 @@ enum Drive {
         check(e.shape(ball)?.op == .Add, "the Add button undoes it")
         await rig.press("\(Str.color) 6")
         check(len(e.shape(ball)!.material.color - Editor.palette[5]) < 0.01, "a click on blue paints it blue")
-        for i in 0..<3 {
-            let old = ShapeGeometry.half(e.shape(ball)!) * 2
-            await rig.slide(Str.extent(i), from: (old[i] - 1) / 99, to: (old[i] - 1) / 99 + 0.25)
-            let new = ShapeGeometry.half(e.shape(ball)!) * 2
-            check(new[i] > old[i] + 10 && abs(new[(i + 1) % 3] - old[(i + 1) % 3]) < 0.3, "the \(Str.extent(i)) slider stretches that way only (\(old[i]) to \(new[i]))")
-        }
+        check((0..<3).allSatisfy { !rig.has(Str.extent($0)) }, "width, depth and height are pulled on the shape, not in the panel")
         let blend = e.shape(ball)!.blend
         await rig.slide(Str.meltThis, from: blend / 30, to: blend / 30 + 0.4)
         check(e.shape(ball)!.blend > blend + 3, "the melt of one shape works (\(blend) to \(e.shape(ball)!.blend))")
@@ -391,10 +491,6 @@ enum Drive {
         rig.model.newForTest(); await rig.rest(0.3)
         await rig.shoot("11-empty", folder)
 
-        await tutorial(rig, folder)
-        await looks(rig, folder)
-        print(failed == 0 ? "every step worked" : "\(failed) steps failed")
-        return failed == 0 ? 0 : 1
     }
 
     /// The tutorial, done by hand the way it shows.
@@ -410,12 +506,16 @@ enum Drive {
         check(tour.step == .move, "adding a ball goes on by itself")
         await rig.shoot("22-tour-move", folder)
         for (step, name) in [(Tour.Step.move, "moving it"), (.melt, "melting"), (.look, "turning the view")] {
-            if rig.locked && step == .melt { await rig.slide(Str.melt, from: 0, to: 0.4) } else if tour.step == step, let (a, b) = tour.path(m.viewport!.bounds.size) { await rig.drag(a, b) } else { check(false, "the tutorial shows \(name)") }
+            if rig.locked && step == .melt { await rig.slide(Str.melt, from: 0, to: 0.4) } else if tour.step == step, let (a, b) = tour.path(m.viewport!.bounds.size) {
+                if step != .look { await rig.drag(a, b) } else { for _ in 0..<20 { rig.scroll(a, Int32((b.x - a.x) / 20), 0); await rig.rest(0.01) } }
+            } else { check(false, "the tutorial shows \(name)") }
             await rig.rest(0.2)
             // the praise lasts a second, and a slow pull may use that up
             check(tour.praised || tour.step?.rawValue == step.rawValue + 1, "\(name) as shown is praised")
             await rig.rest(1.4)
             check(tour.step?.rawValue == step.rawValue + 1, "\(name) goes on by itself")
+            // the middle of the movement it shows
+            if folder != nil { await rig.rest((4.3 - Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.8)).truncatingRemainder(dividingBy: 2.8)) }
             await rig.shoot("2\(step.rawValue + 1)-tour", folder)
         }
         check(e.allShapes.count == 2, "both balls are still there")
@@ -431,7 +531,7 @@ enum Drive {
         for l in Language.allCases {
             m.setLanguage(l); await rig.rest(0.3)
             // both by the name it now has: nothing may keep the old language
-            check(rig.find(Str.melt) != nil && rig.find(Str.kind(.Sphere)) != nil && rig.find(Str.extent(0)) != nil, "\(l.name): the names change at once")
+            check(rig.find(Str.melt) != nil && rig.find(Str.kind(.Sphere)) != nil && rig.find(Str.meltThis) != nil, "\(l.name): the names change at once")
             await rig.shoot("30-language-\(l.rawValue)", folder)
         }
         m.setLanguage(before)
@@ -459,7 +559,7 @@ enum Drive {
             let w = Plain(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             w.backgroundColor = .windowBackgroundColor
             w.contentView = sheet
-            w.orderBack(nil)
+            Rig.hide(w)
             await rig.rest(3)
             if let folder, let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds) {
                 sheet.cacheDisplay(in: sheet.bounds, to: rep)
@@ -474,7 +574,7 @@ enum Drive {
             let w = Plain(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.contentView = whole
             w.setContentSize(size)
-            w.orderBack(nil)
+            Rig.hide(w)
             await rig.rest(1.5)
             if let folder, let frame = whole.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) {
                 frame.cacheDisplay(in: frame.bounds, to: rep)

@@ -13,6 +13,8 @@ final class Editor {
     private var gestureStart: State?
     private var fieldCache: (scene: MeltCore.Scene, field: Field)?
     var onChange: (() -> Void)?
+    /// Which handles the selection shows.
+    var tool = GizmoTool.all { didSet { if tool != oldValue { onChange?() } } }
 
     static let palette: [V3] = [
         V3(0.98, 0.42, 0.34), V3(1.00, 0.67, 0.22), V3(1.00, 0.85, 0.32), V3(0.45, 0.78, 0.43), V3(0.16, 0.74, 0.70),

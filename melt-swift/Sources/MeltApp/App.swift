@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // started from a terminal nobody brings it forward; an app bundle leaves that to the system
         if Bundle.main.bundleIdentifier == nil { NSApp.activate(ignoringOtherApps: true) }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] e in
-            self?.key(e) == true ? nil : e
+            self?.model.key(e) == true ? nil : e
         }
         DispatchQueue.main.async { [self] in
             model.offerRecovery()
@@ -34,35 +34,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.clearRecovery()
         return .terminateNow
     }
+}
 
+extension AppModel {
     /// Single-key shortcuts. Returns true when the key was used.
-    private func key(_ e: NSEvent) -> Bool {
-        guard let window = model.window, e.window === window, window.attachedSheet == nil else { return false }
-        if e.keyCode == 49 && e.type == .keyUp { model.viewport?.spaceHeld = false; NSCursor.arrow.set(); return false }
+    func key(_ e: NSEvent) -> Bool {
+        guard let window, e.window === window, window.attachedSheet == nil else { return false }
+        if e.keyCode == 49 && e.type == .keyUp { viewport?.spaceHeld = false; NSCursor.arrow.set(); return false }
         // typing belongs to the text field
         if e.type != .keyDown || window.firstResponder is NSText { return false }
         let mods = e.modifierFlags.intersection([.command, .control, .option])
         if mods == .command {
-            if e.charactersIgnoringModifiers?.lowercased() == "a" { model.selectAll(); return true }
+            if e.charactersIgnoringModifiers?.lowercased() == "a" { selectAll(); return true }
             return false
         }
         if !mods.isEmpty { return false }
         let far: Float = e.modifierFlags.contains(.shift) ? 10 : 1
         switch e.keyCode {
-        case 49: model.viewport?.spaceHeld = true; NSCursor.openHand.set()
-        case 51, 117: model.delete()
-        case 53: if model.viewport?.cancelDrag() == true { break } else if model.tour.running { model.endTour() } else { model.editor.select([]) }
-        case 123: model.nudge(-far, 0)
-        case 124: model.nudge(far, 0)
-        case 125: model.nudge(0, -far)
-        case 126: model.nudge(0, far)
+        case 49: viewport?.spaceHeld = true; NSCursor.openHand.set()
+        case 51, 117: delete()
+        case 53: if viewport?.cancelDrag() == true { break } else if tour.running { endTour() } else { editor.select([]) }
+        case 123: nudge(-far, 0)
+        case 124: nudge(far, 0)
+        case 125: nudge(0, -far)
+        case 126: nudge(0, far)
         default:
             switch e.charactersIgnoringModifiers?.lowercased() {
-            case "f": model.frame()
-            case "h": model.hide()
-            case "+", "=", ";": model.zoom(0.8)
-            case "-": model.zoom(1.25)
-            case "0": model.showAll()
+            case "f": frame()
+            case "h": hide()
+            case "+", "=", ";": zoom(0.8)
+            case "-": zoom(1.25)
+            case "0": showAll()
+            case let k?: if let t = GizmoTool(rawValue: k) { tool = t } else { return false }
             default: return false
             }
         }
@@ -116,6 +119,10 @@ struct Melt3DApp: App {
                 Button(Str.frame + "  (F)") { model.frame() }
                 Divider()
                 Button(Str.selectAll) { model.selectAll() }
+                Divider()
+                Picker(Str.handles, selection: Binding(get: { model.tool }, set: { model.tool = $0 })) {
+                    ForEach(GizmoTool.allCases, id: \.self) { t in Text(Str.tool(t) + "  (\(t.rawValue.uppercased()))").tag(t) }
+                }
             }
             CommandGroup(replacing: .help) {
                 Button(Str.tutorial) { model.startTour() }

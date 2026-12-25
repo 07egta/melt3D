@@ -49,7 +49,6 @@ struct ValueSlider: View {
 struct Inspector: View {
     @ObservedObject var model: AppModel
     @State private var showMore = false
-    @State private var locked = false
 
     /// What was shown last stays while the card slides away.
     private final class Memory { var shapes = [Editor.sample] }
@@ -161,25 +160,9 @@ struct Inspector: View {
         }
     }
 
-    /// Every shape has a width, a depth and a height; what else a kind has comes after.
+    /// What only some kinds have. Width, depth and height are pulled on the shape itself.
     @ViewBuilder
     private func sizes(_ s: Shape) -> some View {
-        HStack {
-            Text(Str.scale).font(Theme.title(13)).foregroundStyle(Theme.ink)
-            Spacer()
-            Button { locked.toggle() } label: {
-                Image(systemName: locked ? "lock.fill" : "lock.open").font(.system(size: 11, weight: .semibold)).foregroundStyle(locked ? Theme.heat : Theme.soft).frame(width: 28, height: 22)
-            }
-            .buttonStyle(SoftButton(radius: 7, on: locked))
-            .help(Str.keepShape).accessibilityLabel(Str.keepShape)
-        }
-        .padding(.bottom, -5)
-        let now = ShapeGeometry.half(s) * 2
-        ForEach(0..<3, id: \.self) { i in
-            ValueSlider(model: model, title: Str.extent(i), value: now[i], range: 1...max(100, (now[i] / 100).rounded(.up) * 100), step: 0.5, unit: "mm") { v in
-                set { sh in resize(&sh, i, v) }
-            }
-        }
         ForEach(0..<3, id: \.self) { i in
             let name = s.kind.sizeLabels[i]
             if name == "Minor radius" || name == "Wall" {
@@ -187,14 +170,6 @@ struct Inspector: View {
             }
         }
         ForEach(0..<4, id: \.self) { i in param(s, i) }
-    }
-    private func resize(_ s: inout Shape, _ i: Int, _ v: Float) {
-        let old = ShapeGeometry.half(s)[i] * 2
-        if old < 0.001 { return }
-        let f = max(v, 0.2) / old, before = ShapeGeometry.bounds(s).lo.z
-        if locked { s = ShapeGeometry.scaled(s, by: f) } else { var k = V3(repeating: 1); k[i] = f; s = ShapeGeometry.stretched(s, k) }
-        // what stands on something keeps standing on it
-        s.pos.z += before - ShapeGeometry.bounds(s).lo.z
     }
 
     @ViewBuilder

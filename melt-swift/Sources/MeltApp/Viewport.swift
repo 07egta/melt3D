@@ -23,7 +23,7 @@ final class ViewportView: MTKView, MTKViewDelegate {
         /// Pressed, not yet moved 3 points.
         case pending(at: CGPoint, hit: (id: UUID, point: V3)?, part: GizmoPart?)
         case drag(DragSession)
-        case orbit, pan
+        case pan
     }
     private var press = Press.none
     private var lastPoint = CGPoint.zero
@@ -61,10 +61,10 @@ final class ViewportView: MTKView, MTKViewDelegate {
     func draw(in view: MTKView) {
         guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable, let cmd = renderer.queue.makeCommandBuffer() else { return }
         let editor = model.editor
-        var active: GizmoPart?, moving = false
-        if case .drag(let s) = press { active = s.part; moving = s.part == nil }
-        let overlay = OverlayBuilder.build(editor: editor, camera: camera, size: bounds.size, hover: hover, active: active, moving: moving)
-        renderer.encode(Frame(camera: camera, size: bounds.size, env: shownEnv, overlay: overlay, selection: editor.selection, hovered: hovered), into: cmd, pass: pass)
+        var active = hover
+        if case .drag(let s) = press { active = s.part }
+        let env = shownEnv, overlay = OverlayBuilder.build(editor: editor, camera: camera, size: bounds.size, env: env, active: active)
+        renderer.encode(Frame(camera: camera, size: bounds.size, env: env, overlay: overlay, selection: editor.selection, hovered: hovered), into: cmd, pass: pass)
         cmd.present(drawable)
         cmd.commit()
     }
@@ -78,6 +78,9 @@ final class ViewportView: MTKView, MTKViewDelegate {
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
     /// The words beside the pointer would stay in the old language.
     func hushLabel() { dragLabel.isHidden = true }
+    /// Other handles now: what lay under the pointer is no longer there.
+    func toolChanged() { hover = nil; hushLabel(); redraw() }
+    var isDragging: Bool { if case .none = press { return false } else { return true } }
 
     // MARK: camera
 
@@ -135,7 +138,7 @@ final class ViewportView: MTKView, MTKViewDelegate {
         return CGPoint(x: p.x, y: bounds.height - p.y)
     }
     private func modifiers(_ e: NSEvent) -> DragModifiers {
-        DragModifiers(shift: e.modifierFlags.contains(.shift), command: e.modifierFlags.contains(.command))
+        DragModifiers(shift: e.modifierFlags.contains(.shift), snap: !e.modifierFlags.isDisjoint(with: [.control, .command]))
     }
     private func gizmo() -> Gizmo? { Gizmo(editor: model.editor, camera: camera, size: bounds.size) }
 
@@ -145,10 +148,11 @@ final class ViewportView: MTKView, MTKViewDelegate {
         finishPress()
         let p = point(e)
         lastPoint = p
-        // Control + click is the other right click
-        if e.modifierFlags.contains(.control) { showMenu(at: p, e); return }
         if spaceHeld { press = .pan; NSCursor.closedHand.set(); return }
-        if let part = gizmo()?.hit(p) {
+        let part = gizmo()?.hit(p)
+        // Control + click is the other right click, but on a handle it means whole steps
+        if part == nil && e.modifierFlags.contains(.control) { showMenu(at: p, e); return }
+        if let part {
             press = .pending(at: p, hit: nil, part: part)
         } else {
             press = .pending(at: p, hit: model.editor.pick(camera.ray(p, size: bounds.size)), part: nil)
@@ -163,7 +167,7 @@ final class ViewportView: MTKView, MTKViewDelegate {
             if hypot(p.x - start.x, p.y - start.y) < 3 { return }
             var session: DragSession?
             if let part {
-                session = DragSession(editor: model.editor, camera: camera, size: bounds.size, start: start, mode: .part(part))
+                session = DragSession(editor: model.editor, camera: camera, size: bounds.size, start: start, mode: .part(part, shift: e.modifierFlags.contains(.shift)))
             } else if let hit {
                 if !model.editor.selection.contains(hit.id) { model.editor.select(model.editor.target(hit.id)) }
                 session = DragSession(editor: model.editor, camera: camera, size: bounds.size, start: start, mode: .body(grab: hit.point, primary: hit.id))
@@ -176,11 +180,12 @@ final class ViewportView: MTKView, MTKViewDelegate {
                 NSCursor.closedHand.set()
                 update(session, p, e)
             } else {
-                press = .orbit
-                moveCamera { $0.orbit(dx: Float(p.x - start.x), dy: Float(p.y - start.y)) }
+                // one finger on nothing slides the view, two fingers turn it
+                press = .pan
+                NSCursor.closedHand.set()
+                moveCamera { $0.pan(dx: Float(p.x - start.x), dy: Float(p.y - start.y), size: bounds.size) }
             }
         case .drag(let session): update(session, p, e)
-        case .orbit: moveCamera { $0.orbit(dx: dx, dy: dy) }
         case .pan: moveCamera { $0.pan(dx: dx, dy: dy, size: bounds.size) }
         case .none: break
         }
@@ -199,15 +204,17 @@ final class ViewportView: MTKView, MTKViewDelegate {
         dragLabel.stringValue = text
         dragLabel.sizeToFit()
         dragLabel.setFrameSize(NSSize(width: dragLabel.frame.width + 14, height: dragLabel.frame.height + 4))
-        let x = min(p.x + 16, bounds.width - dragLabel.frame.width - 4)
-        dragLabel.setFrameOrigin(NSPoint(x: x, y: bounds.height - p.y + 14))
+        // below the pointer, so that the handles, which go up and to the right, stay in sight
+        let x = min(p.x + 12, bounds.width - dragLabel.frame.width - 4), low = bounds.height - p.y - 22 - dragLabel.frame.height
+        dragLabel.setFrameOrigin(NSPoint(x: x, y: low > 4 ? low : bounds.height - p.y + 14))
     }
 
     override func mouseUp(with e: NSEvent) {
         if case .pending(let at, var hit, let part) = press {
-            if part != nil { hit = model.editor.pick(camera.ray(at, size: bounds.size)) }
+            // a click on a handle does nothing; a double click still means the part below it
+            if part != nil && e.clickCount == 2 { hit = model.editor.pick(camera.ray(at, size: bounds.size)) }
             let extend = !e.modifierFlags.intersection([.shift, .command]).isEmpty
-            model.editor.click(hit?.id, extend: extend, part: e.clickCount == 2)
+            if part == nil || hit != nil { model.editor.click(hit?.id, extend: extend, part: e.clickCount == 2) }
         }
         finishPress()
         mouseMoved(with: e)
@@ -258,10 +265,11 @@ final class ViewportView: MTKView, MTKViewDelegate {
         if covered { say("", at: p); return }
         if part != nil { NSCursor.pointingHand.set() } else if spaceHeld || under != nil { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
         switch part {
-        case .lift: say(Str.grabHeight, at: p)
-        case .stretch(let i): say(Str.grabStretch(i), at: p)
-        case .ring: say(Str.grabTurn, at: p)
-        case .scale: say(Str.grabSize, at: p)
+        case .axis(let i): say(model.editor.tool == .size ? Str.grabStretch(i) : i == 2 ? Str.grabHeight : Str.grabAxis, at: p)
+        case .plane(let i): say(i == 2 ? Str.grabFloor : Str.grabPlane, at: p)
+        case .face(let k): say(Str.grabStretch(k / 2), at: p)
+        case .arc: say(Str.grabTurn, at: p)
+        case .middle: say(model.editor.tool == .move ? Str.grabMove : Str.grabSize, at: p)
         case nil: say(under != nil && !movedOnce ? Str.grabMove : "", at: p)
         }
     }
