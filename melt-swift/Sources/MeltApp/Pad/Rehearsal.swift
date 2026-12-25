@@ -126,14 +126,28 @@ final class Rehearsal {
 
         // the tutorial from the first word to the last
         e.select([])
-        for (name, size) in [("50-tour", whole), ("60-tour-compact", CGSize(width: 390, height: 844))] {
+        let before = Str.language
+        for (name, size) in [("50-tour", whole), ("55-tour-upright", CGSize(width: 834, height: 1194)), ("57-tour-mini", CGSize(width: 744, height: 1133)), ("60-tour-compact", CGSize(width: 390, height: 844))] {
+            // as at the first start: the tutorial is there before the view has its size
+            model.startTour()
             await show(AnyView(PadView(model: model)), size)
-            model.startTour(); await rest(0.6)
             await picture(name + "-welcome")
             for s in [Tour.Step.add, .move, .melt, .look, .save] {
                 model.tour.go(s); await rest(0.9)
                 check(model.tour.step == s, "\(name): step \(s)")
                 if s != .save { check(model.tour.path(size) != nil, "\(name): \(s) shows a hand") }
+                if s == .move, let c = e.selectedShapes.first.flatMap({ model.camera.project(ShapeGeometry.middle($0), size: size) }), let room = model.viewport?.practiceRoom {
+                    check(room.contains(c), "\(name): the new shape is in sight (\(Int(c.x)), \(Int(c.y)))")
+                }
+                if s == .move && Layout.room(size.width) == .narrow {
+                    for l in Language.allCases {
+                        model.setLanguage(l); await rest(0.25)
+                        guard let r = model.tour.frame(.card) else { check(false, "\(name): the card is there"); break }
+                        check(r.maxX < size.width - Layout.inspector - Layout.margin && r.minX > Layout.margin + Layout.strip, "\(name) \(l.name): the card is between the panels (\(Int(r.minX)) to \(Int(r.maxX)))")
+                        check(r.maxY <= TourView.bottom(size.width), "\(name) \(l.name): and ends above the shapes (\(Int(r.maxY)))")
+                    }
+                    model.setLanguage(before); await rest(0.25)
+                }
                 await picture(name + "-\(s)")
             }
             model.endTour()
@@ -165,13 +179,19 @@ final class Rehearsal {
         AppModel.forgetLink()
         check(again() == nil, "with nothing left behind it starts afresh")
         let first = AppModel(persistent: true)
+        _ = first.resume()
         first.editor.perform { $0.groups[0].shapes[0].pos.x += 21 }
         first.keep()
         var next = again()
         check(same(next, first) && next?.url == nil && next?.isEdited == true, "work that was never saved is there again")
+        AppModel(persistent: true).keep()
+        next = again()
+        check(same(next, first), "and an app that is only starting does not put its own in the place")
         check(first.write(to: file), "then it is saved"); first.keep()
         next = again()
         check(same(next, first) && next?.url?.lastPathComponent == file.lastPathComponent && next?.isEdited == false, "the file that was open is open again")
+        AppModel(persistent: true).keep()
+        check(same(again(), first), "a start does not forget it either")
         first.editor.perform { $0.groups[0].shapes[0].pos.x += 7 }
         first.keep()
         next = again()

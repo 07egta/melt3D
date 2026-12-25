@@ -22,14 +22,16 @@ struct MeltPadApp: App {
                 // a rehearsal puts the view into the window itself, in several sizes
                 if PadLook.folder == nil { PadView(model: model) } else { Color.gray }
             }
-            .onOpenURL { model.open($0) }
+            // a file may be what starts the app: first comes what was left, which asks before it gives way
+            .onOpenURL { start(); model.open($0) }
             .task { start() }
         }
         .onChange(of: phase) { _, now in if now != .active { model.keep() } }
         .commands { MenuBar(model: model, menus: model.menus) }
     }
     private func start() {
-        if PadLook.folder != nil { PadLook.start(model); return }
+        if model.lookedBack { return }
+        if PadLook.folder != nil { model.lookedBack = true; PadLook.start(model); return }
         // somebody new, with nothing of their own yet
         if !model.resume() && !UserDefaults.standard.bool(forKey: Tour.practiced) { model.startTour() }
     }
@@ -58,6 +60,11 @@ struct PadView: View {
         }
         .tint(Theme.ink)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        // a number is tapped to put another one in its place, as a click does on a Mac
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in
+            guard let field = n.object as? UITextField, field.keyboardType == .numbersAndPunctuation else { return }
+            DispatchQueue.main.async { field.selectAll(nil) }
+        }
         .sheet(isPresented: $model.showLibrary) { LibraryView(model: model).modifier(PageSheet()) }
     }
 
@@ -66,17 +73,20 @@ struct PadView: View {
 
     /// The shapes on the left, the panel of the selection on the right, the melt bar below.
     private func panels(_ wide: Bool) -> some View {
-        ZStack {
+        let aboveBar = Layout.bar + 10
+        return ZStack {
             HStack(alignment: .top) {
-                if wide { Sidebar(model: model) } else { ShapeStrip(model: model, upright: true) }
+                SwiftUI.Group { if wide { Sidebar(model: model) } else { ShapeStrip(model: model, upright: true) } }.padding(.bottom, aboveBar)
                 Spacer(minLength: 0)
                 // always there, only out of sight: making it anew for every selection takes a visible moment
                 Inspector(model: model)
                     .offset(x: chosen ? 0 : 40).opacity(chosen ? 1 : 0)
                     .disabled(!chosen).allowsHitTesting(chosen).accessibilityHidden(!chosen)
+                    // lying down the melt bar ends before it, and only the buttons are below
+                    .padding(.bottom, wide ? 60 : aboveBar)
             }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .padding(.bottom, Layout.bar + 10)
+            // over a keyboard there may be less room than they need: then they end below its edge, not above the screen
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             .animation(.snappy(duration: 0.22), value: chosen)
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
@@ -89,8 +99,6 @@ struct PadView: View {
                 }
             }
             .animation(.easeOut(duration: 0.3), value: model.hint)
-            // the keyboard may lie over these; what is typed into is in the panel above
-            .ignoresSafeArea(.keyboard)
         }
         .padding(Layout.margin)
     }

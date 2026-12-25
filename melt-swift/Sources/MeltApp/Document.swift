@@ -39,6 +39,8 @@ final class AppModel: ObservableObject {
     private var autosaveTimer: Timer?
     private var coalesceTimer: Timer?
     private var autosaved: MeltCore.Scene?
+    /// What the last run left behind has been looked at. Until then nothing may be put in its place.
+    var lookedBack = false
     let persistent: Bool
     private let autosaveQueue = DispatchQueue(label: "melt.autosave")
 
@@ -103,7 +105,7 @@ final class AppModel: ObservableObject {
     func attach(_ v: ViewportView) {
         viewport = v
         DispatchQueue.main.async { [weak self, weak v] in
-            v?.frameShapes(animated: false)
+            v?.fit(animated: false)
             self?.endTyping()
         }
     }

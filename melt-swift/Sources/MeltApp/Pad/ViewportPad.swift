@@ -53,7 +53,7 @@ final class ViewportView: SceneView, UIEditMenuInteractionDelegate {
         if bounds.width == width { return }
         let first = width == 0
         width = bounds.width
-        if !first && !isPulling { DispatchQueue.main.async { [weak self] in self?.frameShapes(everything: true) } }
+        if !isPulling { DispatchQueue.main.async { [weak self] in self?.fit(animated: !first) } }
     }
 
     override var label: String? { words.isHidden ? nil : words.text }

@@ -6,7 +6,7 @@ import simd
 final class Tour: ObservableObject {
     enum Step: Int, CaseIterable { case welcome, add, move, melt, look, save }
     /// Places in the window that a step points at.
-    enum Spot { case tile, melt }
+    enum Spot { case tile, melt, card }
     private struct Mark { var shapes = 0, amount: Float = 0, yaw: Float = 0; var spots: [UUID: V3] = [:] }
 
     @Published private(set) var step: Step?
@@ -143,8 +143,8 @@ struct TourView: View {
                         TourWelcome(model: model, tour: tour).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         if !tour.praised { ghost(geo.size) }
-                        let (side, off) = place(step, geo.size)
-                        card(step).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side).offset(off)
+                        let (side, off, width) = place(step, geo.size)
+                        card(step, width).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side).offset(off)
                     }
                 }
                 .transition(.opacity)
@@ -154,16 +154,20 @@ struct TourView: View {
     }
 
     /// How far down the card at the top reaches.
-    static let bottom: CGFloat = Device.touch ? 300 : 244
-    /// Beside what the step is about, never on top of it.
-    private func place(_ s: Tour.Step, _ size: CGSize) -> (Alignment, CGSize) {
+    static func bottom(_ width: CGFloat) -> CGFloat { !Device.touch ? 244 : Layout.room(width) == .narrow ? 360 : 300 }
+    /// Beside what the step is about, never on top of it, and how wide it may get there.
+    private func place(_ s: Tour.Step, _ size: CGSize) -> (Alignment, CGSize, CGFloat) {
         // below the buttons at the top
-        let top = max(model.viewport?.safeAreaInsets.top ?? 0, 52), room = Layout.room(size.width)
+        let top = max(model.viewport?.safeAreaInsets.top ?? 0, 52), room = Layout.room(size.width), full = pt(344)
         switch s {
         case .add where room != .compact:
-            return (.topLeading, CGSize(width: (room == .wide ? Layout.side : Layout.strip) + Layout.margin + 6, height: (tour.frame(.tile)?.minY ?? 100) - 20))
-        case .save where room != .compact: return (.topTrailing, CGSize(width: 0, height: top))
-        default: return (.top, CGSize(width: 0, height: top))
+            return (.topLeading, CGSize(width: (room == .wide ? Layout.side : Layout.strip) + Layout.margin + 6, height: (tour.frame(.tile)?.minY ?? 100) - 20), full)
+        case .save where room != .compact: return (.topTrailing, CGSize(width: 0, height: top), full)
+        case _ where room == .narrow:
+            // between the shapes and the panel of the selection, whose buttons it would cover
+            let left = Layout.strip + Layout.margin
+            return (.topLeading, CGSize(width: left - 4, height: top), min(full, size.width - Layout.inspector - Layout.margin - left - 24))
+        default: return (.top, CGSize(width: 0, height: top), full)
         }
     }
 
@@ -248,7 +252,7 @@ struct TourView: View {
         }
     }
 
-    private func card(_ s: Tour.Step) -> some View {
+    private func card(_ s: Tour.Step, _ width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 5) {
                 ForEach(1..<Tour.Step.allCases.count, id: \.self) { i in
@@ -274,7 +278,8 @@ struct TourView: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: pt(344))
+        .frame(maxWidth: width)
+        .background(TourSpot(tour: tour, spot: .card))
         .card(22)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: tour.praised)
     }
@@ -299,7 +304,8 @@ struct PlainPill: View {
 
 private struct TourWelcome: View {
     let model: AppModel
-    let tour: Tour
+    // its words change when a language is chosen in it
+    @ObservedObject var tour: Tour
     var body: some View {
         VStack(spacing: 16) {
             WelcomePicture().frame(width: 230, height: 150)

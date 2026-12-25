@@ -649,6 +649,13 @@ enum Drive {
         m.startTour(); await rig.rest(0.5)
         check(tour.step == .welcome, "the tutorial opens with a welcome")
         await rig.shoot("20-tour-welcome", folder)
+        // the languages are offered in this card, so it has to follow the choice itself
+        let spoken = Str.language
+        for l in Language.allCases where l != spoken {
+            await rig.press(l.name); await rig.rest(0.3)
+            check(Str.language == l && rig.has(Str.tourStart), "\(l.name): the welcome changes at once")
+        }
+        m.setLanguage(spoken); await rig.rest(0.3)
         await rig.press(Str.tourStart); await rig.rest(0.4)
         check(tour.step == .add, "Start goes to the first step")
         await rig.shoot("21-tour-add", folder)
@@ -697,10 +704,10 @@ enum Drive {
         await rig.shoot("36-small-tour", folder)
         // its card covers no handle, whatever the language
         let top = rig.gizmo().map { g in (g.ends.compactMap { $0?.y } + g.arcs.flatMap { $0.map(\.y) }).min() ?? 0 } ?? 0
-        check(top > TourView.bottom - 4, "the handles are below the tutorial's card (\(top))")
+        check(top > TourView.bottom(900) - 4, "the handles are below the tutorial's card (\(top))")
         for l in Language.allCases {
             m.setLanguage(l); await rig.rest(0.3)
-            if let r = rig.find(Str.tourNext) { check(r.maxY + 16 <= TourView.bottom, "\(l.name): the card ends above them (\(r.maxY + 16))") }
+            if let r = rig.find(Str.tourNext) { check(r.maxY + 16 <= TourView.bottom(900), "\(l.name): the card ends above them (\(r.maxY + 16))") }
         }
         m.setLanguage(before); await rig.rest(0.3)
         // the bar and the buttons beside it

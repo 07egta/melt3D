@@ -64,10 +64,18 @@ class SceneView: MTKView, MTKViewDelegate {
     }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { redraw() }
     func draw(in view: MTKView) {
-        guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable, let cmd = renderer.queue.makeCommandBuffer() else { return }
+        guard let pass = currentRenderPassDescriptor, let drawable = currentDrawable, let cmd = renderer.queue.makeCommandBuffer() else { drawLater(); return }
+        missed = 0
         renderer.encode(picture, into: cmd, pass: pass)
         cmd.present(drawable)
         cmd.commit()
+    }
+    private var missed = 0
+    /// A busy device may have no picture to draw into. Nothing else would ask again, and the old one would stay.
+    private func drawLater() {
+        guard window != nil, drawableSize.width > 0, missed < 40 else { return }
+        missed += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.redraw() }
     }
     /// What the view shows now.
     var picture: Frame {
@@ -138,7 +146,7 @@ class SceneView: MTKView, MTKViewDelegate {
     }
     /// The same during the tutorial, below its card.
     var practiceRoom: CGRect {
-        Layout.free(bounds.size, inspector: Layout.room(bounds.width) != .compact, top: max(safeAreaInsets.top + 200, TourView.bottom), bottom: safeAreaInsets.bottom)
+        Layout.free(bounds.size, inspector: Layout.room(bounds.width) != .compact, top: max(safeAreaInsets.top + 200, TourView.bottom(bounds.width)), bottom: safeAreaInsets.bottom)
     }
     /// Looks at the selection, or everything.
     func frameShapes(animated: Bool = true, everything: Bool = false) {
@@ -163,6 +171,10 @@ class SceneView: MTKView, MTKViewDelegate {
         var goal = self.goal ?? camera
         goal.zoom(factor, toward: CGPoint(x: free.midX, y: free.midY), size: bounds.size)
         animate(to: goal)
+    }
+    /// For a view that is new or has another size. The tutorial needs room for a shape that is not there yet.
+    func fit(animated: Bool) {
+        if model.tour.running { lookAtPractice() } else { frameShapes(animated: animated, everything: true) }
     }
     /// Room for the box and for the shape that will be added left of it, with its handles, below the tutorial's card.
     func lookAtPractice() {

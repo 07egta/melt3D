@@ -153,6 +153,8 @@ extension AppModel {
     }
     /// The app goes out of sight: everything has to be on disk now.
     func keep() {
+        // the system also says "out of sight" while the app is only starting
+        guard lookedBack else { return }
         settle()
         autosave()
         if !tour.running { keepLink() }
@@ -160,6 +162,7 @@ extension AppModel {
     }
     /// The last document and what was not saved of it. True when there was something.
     func resume() -> Bool {
+        lookedBack = true
         guard persistent else { return false }
         let left = try? MeltCore.Scene(data: Data(contentsOf: recoveryURL))
         var stale = false, file: URL?, saved: MeltCore.Scene?
