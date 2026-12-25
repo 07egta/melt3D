@@ -33,18 +33,33 @@ enum Theme {
     static func digits(_ size: CGFloat = 12.5) -> Font { .system(size: size, weight: .medium, design: .rounded).monospacedDigit() }
 }
 
-/// Content that is as tall as it needs to be, and scrolls when there is less room.
+/// Content that is as tall as it needs to be, and scrolls when there is less room. It fades out where it goes on.
 struct FitScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @State private var height: CGFloat = 10
+    @State private var room: CGFloat = 0
+    @State private var goesOn = false
     var body: some View {
         ScrollView {
             content().background(GeometryReader { g in
-                Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h }
+                Color.clear.onAppear { height = g.size.height }
+                    .onChange(of: g.size.height) { _, h in height = h }
+                    // only this answer is kept, or scrolling would redraw the panel at every step
+                    .onChange(of: room > 0 && g.frame(in: .named("fit")).maxY > room + 3, initial: true) { _, more in goesOn = more }
             })
         }
+        .coordinateSpace(.named("fit"))
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: height)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { room = g.size.height }.onChange(of: g.size.height) { _, h in room = h }
+        })
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: goesOn ? 30 : 0)
+            }
+        }
     }
 }
 

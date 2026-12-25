@@ -118,7 +118,16 @@ struct LibraryView: View {
                 Spacer()
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.soft)
-                    TextField(Str.search, text: $search).textFieldStyle(.plain).font(.system(size: 13, weight: .medium))
+                    // its own prompt would look like something typed
+                    ZStack(alignment: .leading) {
+                        if search.isEmpty { Text(Str.search).foregroundStyle(Theme.soft.opacity(0.7)).allowsHitTesting(false).accessibilityHidden(true) }
+                        TextField("", text: $search).textFieldStyle(.plain).foregroundStyle(Theme.ink).accessibilityLabel(Str.search)
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.soft) }
+                            .buttonStyle(.plain).accessibilityLabel(Str.clearSearch)
+                    }
                 }
                 .padding(.horizontal, 10).frame(width: 210, height: 30)
                 .background(Theme.well, in: Capsule())

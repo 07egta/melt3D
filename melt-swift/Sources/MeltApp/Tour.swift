@@ -41,6 +41,7 @@ final class Tour: ObservableObject {
         mark = Mark(shapes: e.allShapes.count, amount: e.scene.melt.amount, yaw: model.camera.yaw,
                     spots: Dictionary(uniqueKeysWithValues: e.allShapes.map { ($0.id, $0.pos) }))
         step = s
+        model.viewport?.forgetPointer()
     }
     func next() { if let s = step, let n = Step(rawValue: s.rawValue + 1) { go(n) } }
     func back() { if let s = step, s.rawValue > 1, let n = Step(rawValue: s.rawValue - 1) { go(n) } }
@@ -136,6 +137,8 @@ struct TourView: View {
         .animation(.easeInOut(duration: 0.28), value: tour.step)
     }
 
+    /// How far down the card at the top reaches.
+    static let bottom: CGFloat = 244
     /// Beside what the step is about, never on top of it.
     private func place(_ s: Tour.Step) -> (Alignment, CGSize) {
         switch s {

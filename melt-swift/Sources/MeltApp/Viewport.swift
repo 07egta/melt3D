@@ -10,6 +10,8 @@ final class ViewportView: MTKView, MTKViewDelegate {
     let renderer: Renderer
     private(set) var camera = Camera()
     private var animation: Timer?
+    /// Where the camera is gliding to, while it is.
+    private var goal: Camera?
     private var hover: GizmoPart?
     private(set) var hovered: Set<UUID> = []
     /// "Drag to move" is shown until it has been done.
@@ -76,10 +78,17 @@ final class ViewportView: MTKView, MTKViewDelegate {
         return env
     }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
-    /// The words beside the pointer would stay in the old language.
-    func hushLabel() { dragLabel.isHidden = true }
-    /// Other handles now: what lay under the pointer is no longer there.
-    func toolChanged() { hover = nil; hushLabel(); redraw() }
+    /// The scene, the handles or the view changed under a resting pointer: what it said there may no longer be true.
+    func forgetPointer() {
+        guard case .none = press else { return }
+        dragLabel.isHidden = true
+        if hover == nil && hovered.isEmpty { return }
+        hover = nil; hovered = []
+        NSCursor.arrow.set()
+        redraw()
+    }
+    /// The words beside the pointer, while there are any.
+    var label: String? { dragLabel.isHidden ? nil : dragLabel.stringValue }
     var isDragging: Bool { if case .none = press { return false } else { return true } }
 
     // MARK: camera
@@ -87,45 +96,61 @@ final class ViewportView: MTKView, MTKViewDelegate {
     /// Glides to a new view in a quarter of a second.
     func animate(to goal: Camera) {
         animation?.invalidate()
+        forgetPointer()
+        self.goal = goal
         let from = camera, start = Date()
+        // the short way round
+        let turn = (goal.yaw - from.yaw).remainder(dividingBy: 2 * .pi)
         animation = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let t = Float(min(Date().timeIntervalSince(start) / 0.25, 1))
             let k = t * t * (3 - 2 * t)
             self.camera.target = from.target + (goal.target - from.target) * k
             self.camera.distance = from.distance + (goal.distance - from.distance) * k
+            self.camera.yaw = from.yaw + turn * k
+            self.camera.pitch = from.pitch + (goal.pitch - from.pitch) * k
             self.redraw()
-            if t >= 1 { timer.invalidate() }
+            if t >= 1 { timer.invalidate(); self.goal = nil }
         }
         RunLoop.main.add(animation!, forMode: .eventTracking)
     }
-    /// Looks at the selection, or everything.
     /// The part of the view that no panel covers.
     var free: CGRect { Layout.free(bounds.size, inspector: !model.editor.selection.isEmpty, top: safeAreaInsets.top) }
+    /// Looks at the selection, or everything.
     func frameShapes(animated: Bool = true, everything: Bool = false) {
         let chosen = everything ? [] : model.editor.selectedShapes
         let box = ShapeGeometry.bounds(chosen.isEmpty ? model.editor.allShapes.filter(\.visible) : chosen)
         if bounds.width < 10 { return }
         var goal = camera.framing(box, size: bounds.size, free: free)
         if !chosen.isEmpty { goal = camera.framing(box, size: bounds.size, free: free.insetBy(dx: free.width * 0.08, dy: free.height * 0.08)) }
-        if animated { animate(to: goal) } else { camera = goal; redraw() }
+        if animated { animate(to: goal) } else { stop(); camera = goal; redraw() }
+    }
+    private func stop() { animation?.invalidate(); goal = nil; forgetPointer() }
+    /// Turns the view to one of the fixed sides, without sliding or zooming it. The first one shows everything again.
+    func turn(to side: Camera.Side) {
+        var goal = self.goal ?? camera
+        (goal.yaw, goal.pitch) = side.angles(goal.yaw)
+        if side == .start { goal = goal.framing(ShapeGeometry.bounds(model.editor.allShapes.filter(\.visible)), size: bounds.size, free: free) }
+        animate(to: goal)
     }
     /// The buttons and keys for people without a wheel or trackpad.
     func zoom(_ factor: Float) {
-        var goal = camera
+        // a second press goes on from where the first one leads
+        var goal = self.goal ?? camera
         goal.zoom(factor, toward: CGPoint(x: free.midX, y: free.midY), size: bounds.size)
         animate(to: goal)
     }
     /// Room for the box and for the shape that will be added left of it, with its handles, below the tutorial's card.
     func lookAtPractice() {
+        stop()
         camera = Camera()
         var box = ShapeGeometry.bounds(model.editor.allShapes)
         box.add(V3(-58, -20, 0)); box.add(V3(34, 20, 44))
-        if bounds.width >= 10 { camera = camera.framing(box, size: bounds.size, free: Layout.free(bounds.size, inspector: true, top: safeAreaInsets.top + min(200, bounds.height * 0.25))) }
+        if bounds.width >= 10 { camera = camera.framing(box, size: bounds.size, free: Layout.free(bounds.size, inspector: true, top: max(safeAreaInsets.top + 200, TourView.bottom))) }
         redraw()
     }
     private func moveCamera(_ body: (inout Camera) -> Void) {
-        animation?.invalidate()
+        stop()
         body(&camera)
         redraw()
         model.tour.look()
@@ -298,11 +323,14 @@ final class ViewportView: MTKView, MTKViewDelegate {
         guard let hit = e.pick(camera.ray(p, size: bounds.size)) else {
             m.addItem(Item(Str.showAll, "arrow.up.left.and.arrow.down.right") { model.showAll() })
             m.addItem(Item(Str.selectAll, "checkmark.circle") { model.selectAll() })
+            if model.board.data(forType: AppModel.clip) != nil { m.addItem(Item(Str.paste, "doc.on.clipboard") { model.paste() }) }
             return m
         }
         if !e.selection.contains(hit.id) { e.select(e.target(hit.id)) }
         let cuts = e.selectedShapes.allSatisfy { $0.op == .Subtract }
+        m.addItem(Item(Str.copy, "doc.on.doc") { model.copy() })
         m.addItem(Item(Str.duplicate, "plus.square.on.square") { model.duplicate() })
+        m.addItem(Item(Str.mirror, "arrow.left.and.right.righttriangle.left.righttriangle.right") { model.mirror() })
         m.addItem(Item(cuts ? Str.add : Str.cut, cuts ? "plus" : "scissors") { model.settle(); e.updateSelected { $0.op = cuts ? .Add : .Subtract } })
         m.addItem(Item(Str.toFloor, "arrow.down.to.line") { model.toFloor() })
         m.addItem(Item(Str.frame, "viewfinder") { model.frame() })

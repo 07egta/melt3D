@@ -76,6 +76,8 @@ enum Drive {
             host.rootView = AnyView(ContentView(model: model).frame(width: size.width, height: size.height))
             window.setFrame(NSRect(origin: Rig.corner(size), size: size), display: true)
             await rest(0.5)
+            // with the screen locked the way to aim depends on the size of the window
+            if locked { calibrate(); await click(CGPoint(x: size.width * 0.5, y: 60)) }
         }
         private var woke: UInt64 = 0, number = 0
         func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
@@ -187,6 +189,12 @@ enum Drive {
             guard let c = CGEvent(scrollWheelEvent2Source: nil, units: lines ? .line : .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0), let e = NSEvent(cgEvent: c) else { return }
             model.viewport?.scrollWheel(with: e)
         }
+        /// The pointer rests somewhere, with no button down.
+        func hover(_ p: CGPoint) {
+            guard let v = model.viewport, let e = NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: p.x, y: window.contentView!.bounds.height - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            v.mouseMoved(with: e)
+        }
         func gizmo() -> Gizmo? { Gizmo(editor: model.editor, camera: model.camera, size: model.viewport!.bounds.size) }
         /// The handle that a picture shows under the pointer.
         var glow: GizmoPart?
@@ -238,9 +246,69 @@ enum Drive {
         }
     }
 
+    /// The menu bar exists only in the running app: starts that, without the user's files and out of sight.
+    private static func menus(_ app: AppDelegate) async {
+        let m = app.model, e = m.editor
+        await rig(m)
+        func items(_ menu: NSMenu?) -> [NSMenuItem] {
+            guard let menu else { return [] }
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+            return menu.items.flatMap { [$0] + items($0.submenu) }
+        }
+        func item(_ title: String) -> NSMenuItem? { items(NSApp.mainMenu).first { $0.title == title } }
+        func choose(_ title: String) async {
+            if let i = item(title), let menu = i.menu { menu.performActionForItem(at: menu.index(of: i)) } else { check(false, "there is a menu item called \"\(title)\"") }
+            await rest(0.2)
+        }
+        let before = Str.language
+        for l in Language.allCases {
+            m.setLanguage(l); await rest(0.3)
+            let all = Set(items(NSApp.mainMenu).map(\.title))
+            let missing = [Str.new, Str.save, Str.undo, Str.copy, Str.paste, Str.mirror, Str.openRecent, Str.tutorial, Str.handles, Str.side(.back), Str.format(.stl) + "…"].filter { !all.contains($0) }
+            check(missing.isEmpty, "\(l.name): the menus speak it too\(missing.isEmpty ? "" : ", but not " + missing.joined(separator: ", "))")
+        }
+        m.setLanguage(before)
+        e.select([]); await rest(0.3)
+        check(item(Str.duplicate)?.isEnabled == false && item(Str.mirror)?.isEnabled == false, "with nothing selected there is nothing to copy")
+        let ball = e.allShapes[0].id, n = e.allShapes.count
+        e.select([ball]); await rest(0.3)
+        check(item(Str.duplicate)?.isEnabled == true, "with a shape selected there is")
+        await choose(Str.duplicate); check(e.allShapes.count == n + 1, "Duplicate")
+        await choose(Str.undo); check(e.allShapes.count == n, "Undo")
+        await choose(Str.redo); check(e.allShapes.count == n + 1, "Redo")
+        await choose(Str.mirror); check(e.allShapes.count == n + 2, "Mirrored copy")
+        await choose(Str.copy); await choose(Str.paste); check(e.allShapes.count == n + 3, "Copy and Paste")
+        await choose(Str.takeOut); check(e.allShapes.count == n + 2, "Cut")
+        await choose(Str.selectAll); check(e.selection.count == n + 2, "Select All")
+        await choose(Str.side(.back)); await rest(0.3); check(dot3(m.camera.back, V3(0, 1, 0)) > 0.99, "Look from the back")
+        await choose(Str.tool(.turn) + "  (E)"); check(m.tool == .turn, "the handles")
+        check(item(Str.tool(.turn) + "  (E)")?.state == .on, "and the tick is on them")
+        func rest(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+        func rig(_ m: AppModel) async {
+            // without a place in the Dock, and so without a window of its own: it gets one that nobody sees
+            NSApp.setActivationPolicy(.prohibited)
+            let w = Plain(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 776), styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: ContentView(model: m))
+            Rig.hide(w)
+            await rest(0.5)
+        }
+    }
+
     nonisolated static func run(_ args: [String]) -> Int32 {
         MainActor.assumeIsolated {
             setbuf(stdout, nil)
+            if args.dropFirst().first == "menus" {
+                AppDelegate.rehearsal = { app in
+                    Task { @MainActor in
+                        await menus(app)
+                        print(failed == 0 ? "every step worked" : "\(failed) steps failed")
+                        exit(failed == 0 ? 0 : 1)
+                    }
+                }
+                Melt3DApp.main()
+            }
             let app = Stage.shared
             app.setActivationPolicy(.prohibited)
             // gestures only work in a window that was there before the app started running
@@ -400,6 +468,34 @@ enum Drive {
         let names = rig.model.viewport!.menu(at: rig.clay(box)).items.map(\.title)
         check(names.contains(Str.duplicate) && names.contains(Str.delete) && e.selection == [box], "a right click on a shape takes it and offers what can be done (\(names.filter { !$0.isEmpty }.joined(separator: ", ")))")
         check(rig.model.viewport!.menu(at: empty).items.count == 2, "a right click on nothing offers to show or take everything")
+
+        // the words beside the pointer go away with what they were about
+        let view = rig.model.viewport!
+        func words(_ what: String, _ change: () -> Void) {
+            guard let arrow = rig.handle(.axis(2)) else { check(false, "the arrow can be reached"); return }
+            rig.hover(arrow)
+            let said = view.label
+            change()
+            check(said != nil && view.label == nil, "\(what) takes the words beside the pointer away (\(said ?? "none"))")
+        }
+        words("turning the view") { rig.scroll(CGPoint(x: 600, y: 300), 0, 8) }
+        words("moving it with the keys") { rig.model.nudge(3, 0) }
+        words("other handles") { rig.model.tool = .turn }
+        rig.model.tool = .all
+        words("deselecting") { e.select([]) }
+        rig.model.undo()
+
+        // the fixed sides
+        for (key, side) in [("1", V3(0, -1, 0)), ("3", V3(1, 0, 0)), ("7", V3(0, 0, 1))] {
+            await rig.type(key); await rig.rest(0.4)
+            check(dot3(rig.model.camera.back, side) > 0.99, "and shows it from that side")
+        }
+        rig.model.look(from: .start); await rig.rest(0.4)
+        check(abs(rig.model.camera.yaw - Camera().yaw) < 1e-3 && abs(rig.model.camera.pitch - Camera().pitch) < 1e-3, "and it goes back to how it was at the start")
+        let near = rig.model.camera.distance
+        for _ in 0..<3 { rig.model.zoom(0.8) }
+        await rig.rest(0.4)
+        check(abs(rig.model.camera.distance / near - 0.512) < 0.01, "three quick presses zoom three steps (\(rig.model.camera.distance / near))")
     }
 
     /// The cards around it: sliders, tiles, the inspector, a library model.
@@ -461,6 +557,10 @@ enum Drive {
         let n = e.allShapes.count
         await rig.press(Str.delete)
         check(e.allShapes.count == n - 1, "the bin deletes")
+        rig.model.undo(); await rig.rest(0.5)
+        await rig.press(Str.mirror); await rig.rest(0.4)
+        check(e.allShapes.count == n + 1 && e.selection.count == 1, "the mirror button makes the other half of a pair")
+        await rig.shoot("09-mirrored", folder)
         rig.model.undo()
 
         // a library model moves as one piece; a double click takes one part
@@ -468,6 +568,7 @@ enum Drive {
             rig.model.newForTest(); await rig.rest(0.2)
             rig.model.insert(dog.group); await rig.rest(0.8)
             let all = e.selection
+            check(e.chosenModel?.name == dog.group.name, "the panel can call it by its name")
             check(all.count == dog.group.shapes.count, "a library model arrives selected whole (\(dog.name), \(all.count) parts)")
             await rig.shoot("10-library-model", folder)
             e.select([]); await rig.rest(0.4)
@@ -545,6 +646,16 @@ enum Drive {
         await rig.pressTile(.Sphere); await rig.rest(1.6)
         check(m.tour.step == .move, "the tutorial works in the smallest window")
         await rig.shoot("36-small-tour", folder)
+        // its card covers no handle, whatever the language
+        let top = rig.gizmo().map { g in (g.ends.compactMap { $0?.y } + g.arcs.flatMap { $0.map(\.y) }).min() ?? 0 } ?? 0
+        check(top > TourView.bottom - 4, "the handles are below the tutorial's card (\(top))")
+        for l in Language.allCases {
+            m.setLanguage(l); await rig.rest(0.3)
+            if let r = rig.find(Str.tourNext) { check(r.maxY + 16 <= TourView.bottom, "\(l.name): the card ends above them (\(r.maxY + 16))") }
+        }
+        m.setLanguage(before); await rig.rest(0.3)
+        // the bar and the buttons beside it
+        if let melt = rig.find(Str.melt), let out = rig.find(Str.zoomOut) { check(melt.maxX + 60 < out.minX, "the melt bar leaves room for the buttons (\(melt.maxX), \(out.minX))") }
         m.endTour()
         await rig.resize(size)
         m.newForTest(); m.editor.load(Editor.welcomeScene()); m.editor.select([m.editor.allShapes[1].id]); await rig.rest(0.3)

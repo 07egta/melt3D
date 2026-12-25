@@ -134,6 +134,54 @@ enum ShapeGeometry {
         return t
     }
 
+    /// The shape as a mirror shows it that stands across world axis `i` at `plane`. A mirror image is no turn, so
+    /// this looks for a way to flip the shape onto itself first and then turns it. Nothing is left flipped inside out.
+    static func mirrored(_ s: Shape, across i: Int, at plane: Float) -> Shape {
+        var plain = s
+        plain.pos = V3(); plain.rot = V3(); plain.scale = V3(1, 1, 1)
+        let own = span(plain), h = max3(own.size * 0.5, 1), before = Prepared(plain)
+        let probes: [V3] = (1...40).map { n in
+            func f(_ k: Float) -> Float { let x = Float(n) * k; return (x - x.rounded(.down)) * 2.6 - 1.3 }
+            return own.center + h * V3(f(0.754878), f(0.569840), f(0.430160))
+        }
+        // flips along one axis, and swaps of two
+        func flip(_ k: Int) -> Mat3 { var m = Mat3.identity; m[k][k] = -1; return m }
+        let swaps = [Mat3(V3(0, 1, 0), V3(1, 0, 0), V3(0, 0, 1)), Mat3(V3(0, 0, 1), V3(0, 1, 0), V3(1, 0, 0)), Mat3(V3(1, 0, 0), V3(0, 0, 1), V3(0, 1, 0))]
+        var ways: [(Mat3, Shape)] = [0, 1, 2].map { (flip($0), plain) } + swaps.map { ($0, plain) }
+        ways += [0, 1, 2].map { (flip($0), redrawn(plain, flipped: $0)) }
+        // a slice of a turned shape is even about its own middle
+        let slice = radians(s.params.x), c = cos(slice), n = sin(slice)
+        if s.kind == .Revolve { ways += [1, -1].map { (Mat3(V3(c, n * $0, 0), V3(n * $0, -c, 0), V3(0, 0, 1)), plain) } }
+        func fits(_ m: Mat3, _ t: Shape) -> Bool {
+            let after = Prepared(t)
+            return probes.allSatisfy { abs(after.distance(m * $0) - before.distance($0)) < 0.02 }
+        }
+        let (m, base) = ways.first { fits($0.0, $0.1) } ?? ways[6]
+        var t = base
+        t.scale = V3(len(m.r0 * s.scale), len(m.r1 * s.scale), len(m.r2 * s.scale))
+        t.rot = eulerAngles(flip(i) * rotation(s.rot) * m)
+        t.pos = s.pos
+        t.pos[i] = 2 * plane - s.pos[i]
+        return t
+    }
+    private static func max3(_ v: V3, _ least: Float) -> V3 { simd_max(v, V3(repeating: least)) }
+    /// Everything drawn by hand turned over along one of the shape's own axes, and what winds around it the other way.
+    private static func redrawn(_ s: Shape, flipped k: Int) -> Shape {
+        var t = s
+        if k < 2 {
+            func over(_ v: [V2]) -> [V2] { v.reversed().map { p in var q = p; q[k] = -q[k]; return q } }
+            // a turned profile is drawn as (distance, height) and swept outlines lie across their path
+            if s.kind == .Extrude || s.kind == .Loft { t.outline = over(s.outline); t.outline2 = over(s.outline2) }
+        }
+        if s.kind.usesPath {
+            t.path = s.path.map { p in var q = p; q[k] = -q[k]; return q }
+            t.curveHandles = s.curveHandles.map { c in var d = c; d.incoming[k] = -d.incoming[k]; d.outgoing[k] = -d.outgoing[k]; return d }
+        }
+        t.twist?.degrees *= -1
+        if s.faceMelt.face > 0, (s.faceMelt.face - 1) / 2 == k { t.faceMelt.face = (s.faceMelt.face - 1) ^ 1 + 1 }
+        return t
+    }
+
     /// Kinds whose size numbers do not scale the whole shape; those use `scale`.
     static func usesScale(_ k: Kind) -> Bool { [.Extrude, .Loft, .Revolve, .Curve, .Sweep, .Mesh].contains(k) }
 

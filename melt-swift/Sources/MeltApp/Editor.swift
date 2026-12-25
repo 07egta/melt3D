@@ -230,15 +230,15 @@ final class Editor {
             g.shapes[i].id = UUID()
             g.shapes[i].pos += move
         }
-        renumber(&g)
         perform { scene in
+            renumber(&g, in: scene)
             scene.groups.append(g)
             selection = Set(g.shapes.map(\.id))
         }
     }
     /// Ids saved in the file must stay unique, or copies of the same model would share them.
-    private func renumber(_ g: inout Group) {
-        var next = (allShapes.map(\.uid) + scene.groups.map(\.uid)).max() ?? 0
+    private func renumber(_ g: inout Group, in scene: MeltCore.Scene) {
+        var next = (scene.groups.flatMap { $0.shapes.map(\.uid) } + scene.groups.map(\.uid)).max() ?? 0
         if g.uid != 0 { next += 1; g.uid = next }
         var map: [UInt32: UInt32] = [:]
         for i in g.shapes.indices where g.shapes[i].uid != 0 {
@@ -265,24 +265,104 @@ final class Editor {
     }
 
     func duplicate(right: V3) {
-        guard !selection.isEmpty, allShapes.count + selection.count <= maxShapes else { return }
         let offset = mainAxis(right) * 10
+        addCopies { $0.pos += offset }
+    }
+    /// A mirrored copy on the other side of the biggest other shape: ears, arms and eyes come in pairs.
+    func mirror(right: V3) {
+        guard !selection.isEmpty else { return }
+        let i = mainAxis(right).x != 0 ? 0 : 1
+        func bulk(_ s: Shape) -> Float { let b = ShapeGeometry.bounds(s).size; return b.x * b.y * b.z }
+        let body = allShapes.filter { !selection.contains($0.id) && $0.solid && $0.op == .Add }.max { bulk($0) < bulk($1) }
+        let own = ShapeGeometry.bounds(selectedShapes)
+        var plane = body.map { ShapeGeometry.bounds($0).center[i] } ?? 0
+        // right in the middle the copy would lie on top of it: then side by side
+        if abs(own.center[i] - plane) < 0.5 { plane = own.hi[i] }
+        addCopies { $0 = ShapeGeometry.mirrored($0, across: i, at: plane) }
+    }
+    /// Copies of what is selected. A whole model becomes a model of its own; anything else stays in its group.
+    private func addCopies(_ change: (inout Shape) -> Void) {
+        guard !selection.isEmpty, allShapes.count + selection.count <= maxShapes else { return }
         perform { scene in
-            var copies: Set<UUID> = []
-            for g in scene.groups.indices {
-                var out: [Shape] = [], extra: [Shape] = []
-                for s in scene.groups[g].shapes {
-                    out.append(s)
-                    if selection.contains(s.id) {
-                        var c = s
-                        c.id = UUID(); c.uid = 0; c.pos += offset
-                        extra.append(c); copies.insert(c.id)
-                    }
+            var copies: Set<UUID> = [], g = 0
+            func copy(_ s: Shape) -> Shape {
+                var c = s
+                change(&c)
+                c.id = UUID()
+                if selection.contains(s.id) { copies.insert(c.id) }
+                return c
+            }
+            while g < scene.groups.count {
+                let group = scene.groups[g], next = g + 1 < scene.groups.count ? scene.groups[g + 1].depth : 0
+                if stands(group), next == 0, scene.groups.count < maxGroups, scene.groups.reduce(group.shapes.count, { $0 + $1.shapes.count }) <= maxShapes {
+                    var twin = group
+                    twin.id = UUID()
+                    twin.shapes = group.shapes.map(copy)
+                    renumber(&twin, in: scene)
+                    scene.groups.insert(twin, at: g + 1)
+                    g += 1
+                } else {
+                    scene.groups[g].shapes += group.shapes.filter { selection.contains($0.id) }.map { var c = copy($0); c.uid = 0; return c }
                 }
-                scene.groups[g].shapes = out + extra
+                g += 1
             }
             selection = copies
         }
+    }
+    /// The model that is selected, when it is one and all of it.
+    var chosenModel: Group? {
+        guard let id = selection.first, let at = locate(id) else { return nil }
+        let g = scene.groups[at.g]
+        return isModel(g) && selection == Set(g.shapes.filter(\.visible).map(\.id)) ? g : nil
+    }
+    /// Is this a model that is selected as a whole and not tied to another group?
+    private func stands(_ g: Group) -> Bool {
+        let seen = g.shapes.filter(\.visible)
+        return isModel(g) && g.depth == 0 && g.instanceOf == nil && !seen.isEmpty && seen.allSatisfy { selection.contains($0.id) }
+    }
+
+    // MARK: copy and paste
+
+    /// What is selected, as a scene of its own.
+    func clipping() -> Data? {
+        guard !selection.isEmpty else { return nil }
+        var s = MeltCore.Scene()
+        s.groups = scene.groups.compactMap { g in
+            var g = g
+            g.shapes.removeAll { !selection.contains($0.id) }
+            g.depth = 0; g.instanceOf = nil
+            return g.shapes.isEmpty ? nil : g
+        }
+        return try? s.fileData()
+    }
+    /// Puts a clipping into the scene, moved by `offset`. False when there is nothing in it or no room.
+    @discardableResult
+    func paste(_ data: Data, offset: V3) -> Bool {
+        guard let clip = try? MeltCore.Scene(data: data) else { return false }
+        let count = clip.groups.reduce(0) { $0 + $1.shapes.count }
+        guard count > 0, allShapes.count + count <= maxShapes, scene.groups.count + clip.groups.count <= maxGroups else { return false }
+        perform { scene in
+            var pasted: Set<UUID> = []
+            for var g in clip.groups {
+                g.id = UUID(); g.depth = 0; g.instanceOf = nil
+                for i in g.shapes.indices { g.shapes[i].id = UUID(); g.shapes[i].pos += offset; pasted.insert(g.shapes[i].id) }
+                if isModel(g) {
+                    renumber(&g, in: scene)
+                    scene.groups.append(g)
+                } else {
+                    let home = homeGroup(&scene)
+                    scene.groups[home].shapes += g.shapes.map { s in
+                        var s = s
+                        s.uid = 0
+                        // the path it followed stayed behind
+                        if case .path = s.pattern { s.pattern = nil }
+                        return s
+                    }
+                }
+            }
+            selection = pasted
+        }
+        return true
     }
 
     func nudge(_ delta: V3) {

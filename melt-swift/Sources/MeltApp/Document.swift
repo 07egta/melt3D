@@ -7,7 +7,14 @@ import simd
 
 let meltType = UTType(filenameExtension: "meltcad") ?? .json
 
+/// What the menu bar shows. It is told only when something in it changes, not at every step of a drag.
+final class MenuState: ObservableObject {
+    struct Shown: Equatable { var language = Str.language, tool = GizmoTool.all, chosen = false, shapes = true, recent: [URL] = [] }
+    @Published fileprivate(set) var shown = Shown()
+}
+
 final class AppModel: ObservableObject {
+    let menus = MenuState()
     let editor: Editor
     let preview = Preview()
     let renderer = Renderer()
@@ -69,8 +76,23 @@ final class AppModel: ObservableObject {
         }
         window?.isDocumentEdited = isEdited
         window?.representedURL = url
+        viewport?.forgetPointer()
         viewport?.redraw()
+        updateMenus()
         tour.look()
+    }
+    private var recent: [URL] = []
+    func readRecent() {
+        if persistent { recent = NSDocumentController.shared.recentDocumentURLs }
+        updateMenus()
+    }
+    private func updateMenus() {
+        let now = MenuState.Shown(language: Str.language, tool: editor.tool, chosen: !editor.selection.isEmpty, shapes: editor.scene.groups.contains { !$0.shapes.isEmpty }, recent: recent)
+        if now != menus.shown { menus.shown = now }
+    }
+    private func remember(_ file: URL) {
+        if persistent { NSDocumentController.shared.noteNewRecentDocumentURL(file) }
+        readRecent()
     }
     private func show(_ mesh: PreviewMesh) {
         if mesh.generation < shownGeneration { return }
@@ -81,7 +103,7 @@ final class AppModel: ObservableObject {
     /// Which handles the selection shows. Not while one of them is being pulled.
     var tool: GizmoTool {
         get { editor.tool }
-        set { if viewport?.isDragging != true { editor.tool = newValue; viewport?.toolChanged() } }
+        set { if viewport?.isDragging != true { editor.tool = newValue; viewport?.forgetPointer(); viewport?.redraw(); updateMenus() } }
     }
     func attach(_ v: ViewportView) {
         viewport = v
@@ -96,8 +118,10 @@ final class AppModel: ObservableObject {
 
     func setLanguage(_ l: Language) {
         Str.language = l
-        viewport?.hushLabel()
+        // the words beside the pointer would stay in the old language
+        viewport?.forgetPointer()
         if persistent { UserDefaults.standard.set(l.rawValue, forKey: Language.key) }
+        updateMenus()
         objectWillChange.send()
         tour.objectWillChange.send()
     }
@@ -204,12 +228,41 @@ final class AppModel: ObservableObject {
     func redo() { settle(); editor.redo() }
     func delete() { settle(); editor.delete() }
     func duplicate() { settle(); editor.duplicate(right: camera.right) }
+    func mirror() { settle(); editor.mirror(right: camera.right); if !editor.selection.isEmpty { revealSelection() } }
+
+    /// Where copied shapes go. Tests have one of their own, so they leave the user's alone.
+    lazy var board: NSPasteboard = persistent ? .general : NSPasteboard(name: .init("melt3d.test.\(ProcessInfo.processInfo.processIdentifier)"))
+    static let clip = NSPasteboard.PasteboardType("app.melt3d.shapes")
+    /// Which clipping was pasted last and how often, so that every copy lands beside the one before.
+    private var pasted = (clip: -1, times: 0)
+    func copy() {
+        settle()
+        guard let d = editor.clipping() else { return }
+        board.clearContents()
+        board.setData(d, forType: AppModel.clip)
+        pasted = (board.changeCount, 0)
+    }
+    func cut() {
+        if editor.selection.isEmpty { return }
+        copy()
+        editor.delete()
+        // what was taken out goes back where it was
+        pasted.times = -1
+    }
+    func paste() {
+        settle()
+        guard let d = board.data(forType: AppModel.clip) else { return }
+        if pasted.clip != board.changeCount { pasted = (board.changeCount, 0) }
+        let n = pasted.times + 1
+        if editor.paste(d, offset: mainAxis(camera.right) * 10 * Float(n)) { pasted.times = n; revealSelection() }
+    }
     func toFloor() { settle(); editor.toFloor() }
     func hide() { settle(); editor.toggleHidden() }
     func selectAll() { editor.selectAll() }
     func frame() { viewport?.frameShapes() }
     func showAll() { viewport?.frameShapes(everything: true) }
     func zoom(_ factor: Float) { viewport?.zoom(factor) }
+    func look(from side: Camera.Side) { viewport?.turn(to: side) }
     /// Arrow keys, as seen from the camera: (1, 0) is right, (0, 1) is away.
     func nudge(_ x: Float, _ y: Float) {
         settle()
@@ -265,7 +318,7 @@ final class AppModel: ObservableObject {
             let scene = try MeltCore.Scene(data: Data(contentsOf: file))
             if !confirmDiscard() { return }
             replace(scene, url: file)
-            NSDocumentController.shared.noteNewRecentDocumentURL(file)
+            remember(file)
         } catch {
             alert(Str.cannotOpen, "\(file.lastPathComponent)\n\(error.localizedDescription)")
         }
@@ -292,6 +345,7 @@ final class AppModel: ObservableObject {
             savedScene = editor.scene
             clearRecovery()
             changed()
+            remember(file)
             return true
         } catch {
             alert(Str.cannotSave, error.localizedDescription)
@@ -344,6 +398,8 @@ final class AppModel: ObservableObject {
     // MARK: export
 
     func export(_ format: ExportFormat) {
+        // one at a time
+        if exporting { return }
         settle()
         endTour()
         let p = NSSavePanel()

@@ -116,7 +116,7 @@ final class Renderer {
         u.invViewProj = u.viewProj.inverse
         func v4(_ v: V3, _ w: Float = 0) -> V4 { V4(v.x, v.y, v.z, w) }
         u.eye = v4(c.eye)
-        u.skyTop = v4(f.env.skyTop); u.skyBottom = v4(f.env.skyBottom); u.backdrop = v4(f.env.backdrop)
+        u.skyTop = v4(f.env.skyTop, f.env.floor && !f.clear && c.eye.z > 0 ? 1 : 0); u.skyBottom = v4(f.env.skyBottom); u.backdrop = v4(f.env.backdrop)
         let lights = f.env.lights
         func light(_ i: Int) -> (V4, V4) {
             lights.indices.contains(i) ? (v4(lights[i].dir), v4(lights[i].color, lights[i].power)) : (V4(0, 0, 1, 0), V4())

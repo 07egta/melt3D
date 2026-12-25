@@ -72,9 +72,10 @@ struct Inspector: View {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 6) {
                     ShapePicture(kind: s.kind, color: s.material.color).frame(width: 34, height: 34)
-                    Text(shapes.count == 1 ? Str.shown(s) : Str.selected(shapes.count)).font(Theme.title(15)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(title(s)).font(Theme.title(15)).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer(minLength: 0)
                     IconButton(symbol: "plus.square.on.square", title: Str.duplicate) { model.duplicate() }
+                    IconButton(symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right", title: Str.mirror) { model.mirror() }
                     IconButton(symbol: "trash", title: Str.delete) { model.delete() }
                 }
                 opSwitch
@@ -91,6 +92,10 @@ struct Inspector: View {
         }
     }
 
+    private func title(_ s: Shape) -> String {
+        if shapes.count == 1 { return Str.shown(s) }
+        return model.editor.chosenModel.map { Str.shown($0) } ?? Str.selected(shapes.count)
+    }
     private func roundLimit(_ s: Shape) -> Float {
         let h = ShapeGeometry.half(s)
         return max(min(h.x, h.y, h.z).rounded(), 2)

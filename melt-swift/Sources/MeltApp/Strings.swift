@@ -135,6 +135,23 @@ enum Str {
     static var turn: String { t("Turn", "回転", "旋转", "회전", "Drehung", "Rotation", "Giro") }
     static func selected(_ n: Int) -> String { t("\(n) shapes", "\(n)個の形", "\(n) 个形状", "모양 \(n)개", "\(n) Formen", "\(n) formes", "\(n) formas") }
     static var duplicate: String { t("Duplicate", "複製", "复制", "복제", "Duplizieren", "Dupliquer", "Duplicar") }
+    static var mirror: String { t("Mirrored copy", "左右反対にコピー", "镜像复制", "좌우 반전 복제", "Gespiegelte Kopie", "Copie en miroir", "Copia reflejada") }
+    static var copy: String { t("Copy", "コピー", "拷贝", "복사", "Kopieren", "Copier", "Copiar") }
+    static var paste: String { t("Paste", "ペースト", "粘贴", "붙여넣기", "Einsetzen", "Coller", "Pegar") }
+    static var takeOut: String { t("Cut", "カット", "剪切", "오려두기", "Ausschneiden", "Couper", "Cortar") }
+    static var openRecent: String { t("Open Recent", "最近使った項目を開く", "打开最近使用", "최근 사용 열기", "Benutzte Dokumente", "Ouvrir l'élément récent", "Abrir recientes") }
+    static var clearRecent: String { t("Clear Menu", "メニューを消去", "清除菜单", "메뉴 지우기", "Einträge löschen", "Effacer le menu", "Vaciar menú") }
+    static var viewFrom: String { t("Look from…", "見る向き", "观察方向", "보는 방향", "Blickrichtung", "Point de vue", "Punto de vista") }
+    static func side(_ s: Camera.Side) -> String {
+        switch s {
+        case .start: return t("As at the start", "はじめの向き", "初始方向", "처음 방향", "Wie am Anfang", "Comme au début", "Como al principio")
+        case .front: return t("Front", "前", "前", "앞", "Vorn", "Devant", "Delante")
+        case .back: return t("Back", "後ろ", "后", "뒤", "Hinten", "Derrière", "Detrás")
+        case .right: return t("Right", "右", "右", "오른쪽", "Rechts", "Droite", "Derecha")
+        case .left: return t("Left", "左", "左", "왼쪽", "Links", "Gauche", "Izquierda")
+        case .top: return t("Top", "上", "上", "위", "Oben", "Dessus", "Arriba")
+        }
+    }
     static var delete: String { t("Delete", "削除", "删除", "삭제", "Löschen", "Supprimer", "Eliminar") }
     static var hide: String { t("Hide / Show", "隠す・表示", "隐藏 / 显示", "숨기기 / 보이기", "Aus-/Einblenden", "Masquer / Afficher", "Ocultar / Mostrar") }
     static var toFloor: String { t("Put on the floor", "床に置く", "放到地面", "바닥에 놓기", "Auf den Boden stellen", "Poser au sol", "Poner en el suelo") }
@@ -147,6 +164,7 @@ enum Str {
 
     static var all: String { t("All", "すべて", "全部", "전체", "Alle", "Tous", "Todos") }
     static var search: String { t("Search", "さがす", "搜索", "검색", "Suchen", "Rechercher", "Buscar") }
+    static var clearSearch: String { t("Clear the search", "検索を消す", "清除搜索", "검색 지우기", "Suche löschen", "Effacer la recherche", "Borrar la búsqueda") }
     static var nothingFound: String { t("Nothing found.", "見つかりませんでした。", "未找到。", "찾을 수 없습니다.", "Nichts gefunden.", "Aucun résultat.", "Sin resultados.") }
     static var noLibrary: String {
         t("No ready-made models were found.", "見本が見つかりません。", "未找到模型。", "견본을 찾을 수 없습니다.", "Keine Vorlagen gefunden.", "Aucun modèle trouvé.", "No se encontraron modelos.")
@@ -187,40 +205,47 @@ enum Str {
     static var grabSize: String { t("Bigger or smaller", "全体の大きさを変える", "整体缩放", "전체 크기 바꾸기", "Größer oder kleiner", "Agrandir ou réduire", "Cambiar tamaño") }
 
     private static var around: String { t("Look around", "まわりから見る", "环视", "둘러보기", "Umsehen", "Tourner autour", "Mirar alrededor") }
-    static var gestures: [(String, String)] {
-        [(t("Click", "クリック", "单击", "클릭", "Klick", "Clic", "Clic"),
-          t("Select a shape (Shift adds more)", "形を選ぶ（Shiftで追加）", "选择形状（Shift 多选）", "모양 선택 (Shift로 추가)", "Form auswählen (Umschalt: mehrere)", "Sélectionner (Maj : plusieurs)", "Seleccionar (Mayús: varias)")),
-         (t("Double-click", "ダブルクリック", "双击", "더블 클릭", "Doppelklick", "Double-clic", "Doble clic"),
-          t("Take one part of a library model", "見本の部品を1つだけ選ぶ", "只选择模型的一个部件", "견본의 부품 하나만 선택", "Nur ein Teil einer Vorlage", "Une seule pièce d'un modèle", "Una sola pieza de un modelo")),
-         (t("Right-click", "右クリック", "右键单击", "오른쪽 클릭", "Rechtsklick", "Clic droit", "Clic derecho"),
-          t("Menu for that shape", "その形のメニュー", "该形状的菜单", "모양 메뉴", "Menü der Form", "Menu de la forme", "Menú de la forma")),
-         (t("Drag a shape", "形をドラッグ", "拖动形状", "모양 끌기", "Form ziehen", "Glisser une forme", "Arrastrar una forma"),
-          t("Move it on the floor", "床の上で動かす", "在地面上移动", "바닥에서 이동", "Auf dem Boden bewegen", "La déplacer au sol", "Moverla por el suelo")),
-         (t("Shift + drag", "Shift＋ドラッグ", "Shift + 拖动", "Shift + 끌기", "Umschalt + Ziehen", "Maj + glisser", "Mayús + arrastrar"),
-          t("Move up and down", "上下に動かす", "上下移动", "위아래로 이동", "Hoch und runter", "Monter et descendre", "Subir y bajar")),
-         (t("Straight arrow", "まっすぐな矢印", "直箭头", "곧은 화살표", "Gerader Pfeil", "Flèche droite", "Flecha recta"),
-          t("Move that way only", "その向きにだけ動かす", "只沿该方向移动", "그 방향으로만 이동", "Nur in diese Richtung", "Déplacer dans ce sens", "Mover solo en esa dirección")),
-         (t("Curved arrow", "曲がった矢印", "弯箭头", "굽은 화살표", "Gebogener Pfeil", "Flèche courbe", "Flecha curva"), grabTurn),
-         (t("Small cube", "面の小さな四角", "面上的小方块", "면의 작은 네모", "Kleiner Würfel", "Petit cube", "Cubo pequeño"),
-          t("Stretch that side", "その面を伸ばす", "拉伸该面", "그 면 늘이기", "Diese Seite strecken", "Étirer ce côté", "Estirar ese lado")),
-         (t("White dot", "真ん中の白い丸", "中间的白点", "가운데 흰 점", "Weißer Punkt", "Point blanc", "Punto blanco"), grabSize),
-         (t("Ctrl or ⌘ while dragging", "ドラッグ中にCtrlか⌘", "拖动时按 Ctrl 或 ⌘", "끌면서 Ctrl 또는 ⌘", "Ctrl oder ⌘ beim Ziehen", "Ctrl ou ⌘ en glissant", "Ctrl o ⌘ al arrastrar"),
-          t("Steps of 1 mm, 15°, 5%", "1mm・15°・5%刻み", "步进 1 mm、15°、5%", "1mm·15°·5% 단위", "Schritte: 1 mm, 15°, 5 %", "Pas de 1 mm, 15°, 5 %", "Pasos de 1 mm, 15°, 5 %")),
-         ("Q A W E R", t("Which handles are shown", "出す目印を選ぶ", "选择显示的操作柄", "보일 손잡이 고르기", "Welche Griffe erscheinen", "Poignées affichées", "Qué tiradores se ven")),
-         (t("Drag empty space", "何もない所をドラッグ", "拖动空白处", "빈 곳 끌기", "Leere Fläche ziehen", "Glisser dans le vide", "Arrastrar el vacío"),
-          t("Slide the view", "視点をずらす", "平移视图", "시점 옮기기", "Ansicht verschieben", "Faire glisser la vue", "Desplazar la vista")),
-         (t("Two-finger scroll", "二本指でスクロール", "双指滚动", "두 손가락 스크롤", "Mit zwei Fingern scrollen", "Défiler à deux doigts", "Desplazar con dos dedos"), around),
-         (t("Drag with the right button", "右ボタンでドラッグ", "按住右键拖动", "오른쪽 버튼으로 끌기", "Mit rechter Taste ziehen", "Glisser, bouton droit", "Arrastrar, botón derecho"), around),
-         (t("Pinch, mouse wheel", "ピンチ・ホイール", "捏合、滚轮", "핀치, 휠", "Aufziehen, Mausrad", "Pincer, molette", "Pellizcar, rueda"),
-          t("Zoom", "拡大・縮小", "缩放", "확대 / 축소", "Zoomen", "Zoomer", "Zoom")),
-         (t("Space + drag", "スペース＋ドラッグ", "空格 + 拖动", "스페이스 + 끌기", "Leertaste + Ziehen", "Espace + glisser", "Espacio + arrastrar"),
-          t("Slide the view, also over a shape", "形の上でも視点をずらす", "在形状上也可平移视图", "모양 위에서도 시점 옮기기", "Ansicht verschieben, auch über Formen", "Glisser la vue, même sur une forme", "Desplazar la vista, también sobre formas")),
-         ("F", frame),
-         (t("Arrow keys", "矢印キー", "方向键", "방향키", "Pfeiltasten", "Flèches", "Flechas"),
-          t("Nudge 1 mm (Shift 10 mm)", "1mm動かす（Shiftで10mm）", "移动 1 mm（Shift 10 mm）", "1mm 이동 (Shift 10mm)", "1 mm bewegen (Umschalt 10 mm)", "Déplacer de 1 mm (Maj : 10 mm)", "Mover 1 mm (Mayús: 10 mm)")),
-         ("⌘Z", undo),
-         ("⌘D", duplicate),
-         ("Delete", delete)]
+    /// What the hands can do, in three parts.
+    static var gestures: [(title: String, rows: [(String, String)])] {
+        [(shapeMenu, [
+             (t("Click", "クリック", "单击", "클릭", "Klick", "Clic", "Clic"),
+              t("Select a shape (Shift adds more)", "形を選ぶ（Shiftで追加）", "选择形状（Shift 多选）", "모양 선택 (Shift로 추가)", "Form auswählen (Umschalt: mehrere)", "Sélectionner (Maj : plusieurs)", "Seleccionar (Mayús: varias)")),
+             (t("Double-click", "ダブルクリック", "双击", "더블 클릭", "Doppelklick", "Double-clic", "Doble clic"),
+              t("Take one part of a library model", "見本の部品を1つだけ選ぶ", "只选择模型的一个部件", "견본의 부품 하나만 선택", "Nur ein Teil einer Vorlage", "Une seule pièce d'un modèle", "Una sola pieza de un modelo")),
+             (t("Right-click", "右クリック", "右键单击", "오른쪽 클릭", "Rechtsklick", "Clic droit", "Clic derecho"),
+              t("Menu for that shape", "その形のメニュー", "该形状的菜单", "모양 메뉴", "Menü der Form", "Menu de la forme", "Menú de la forma")),
+             (t("Drag a shape", "形をドラッグ", "拖动形状", "모양 끌기", "Form ziehen", "Glisser une forme", "Arrastrar una forma"),
+              t("Move it on the floor", "床の上で動かす", "在地面上移动", "바닥에서 이동", "Auf dem Boden bewegen", "La déplacer au sol", "Moverla por el suelo")),
+             (t("Shift + drag", "Shift＋ドラッグ", "Shift + 拖动", "Shift + 끌기", "Umschalt + Ziehen", "Maj + glisser", "Mayús + arrastrar"),
+              t("Move up and down", "上下に動かす", "上下移动", "위아래로 이동", "Hoch und runter", "Monter et descendre", "Subir y bajar")),
+             (t("Straight arrow", "まっすぐな矢印", "直箭头", "곧은 화살표", "Gerader Pfeil", "Flèche droite", "Flecha recta"),
+              t("Move that way only", "その向きにだけ動かす", "只沿该方向移动", "그 방향으로만 이동", "Nur in diese Richtung", "Déplacer dans ce sens", "Mover solo en esa dirección")),
+             (t("Curved arrow", "曲がった矢印", "弯箭头", "굽은 화살표", "Gebogener Pfeil", "Flèche courbe", "Flecha curva"), grabTurn),
+             (t("Small cube", "面の小さな四角", "面上的小方块", "면의 작은 네모", "Kleiner Würfel", "Petit cube", "Cubo pequeño"),
+              t("Stretch that side", "その面を伸ばす", "拉伸该面", "그 면 늘이기", "Diese Seite strecken", "Étirer ce côté", "Estirar ese lado")),
+             (t("White dot", "真ん中の白い丸", "中间的白点", "가운데 흰 점", "Weißer Punkt", "Point blanc", "Punto blanco"), grabSize),
+             (t("Ctrl or ⌘ while dragging", "ドラッグ中にCtrlか⌘", "拖动时按 Ctrl 或 ⌘", "끌면서 Ctrl 또는 ⌘", "Ctrl oder ⌘ beim Ziehen", "Ctrl ou ⌘ en glissant", "Ctrl o ⌘ al arrastrar"),
+              t("Steps of 1 mm, 15°, 5%", "1mm・15°・5%刻み", "步进 1 mm、15°、5%", "1mm·15°·5% 단위", "Schritte: 1 mm, 15°, 5 %", "Pas de 1 mm, 15°, 5 %", "Pasos de 1 mm, 15°, 5 %")),
+             ("Q A W E R", t("Which handles are shown", "出す目印を選ぶ", "选择显示的操作柄", "보일 손잡이 고르기", "Welche Griffe erscheinen", "Poignées affichées", "Qué tiradores se ven"))]),
+         (t("View", "見る", "视图", "보기", "Ansicht", "Vue", "Vista"), [
+             (t("Two-finger scroll", "二本指でスクロール", "双指滚动", "두 손가락 스크롤", "Mit zwei Fingern scrollen", "Défiler à deux doigts", "Desplazar con dos dedos"), around),
+             (t("Drag empty space", "何もない所をドラッグ", "拖动空白处", "빈 곳 끌기", "Leere Fläche ziehen", "Glisser dans le vide", "Arrastrar el vacío"),
+              t("Slide the view", "視点をずらす", "平移视图", "시점 옮기기", "Ansicht verschieben", "Faire glisser la vue", "Desplazar la vista")),
+             (t("Drag with the right button", "右ボタンでドラッグ", "按住右键拖动", "오른쪽 버튼으로 끌기", "Mit rechter Taste ziehen", "Glisser, bouton droit", "Arrastrar, botón derecho"), around),
+             (t("Pinch, mouse wheel", "ピンチ・ホイール", "捏合、滚轮", "핀치, 휠", "Aufziehen, Mausrad", "Pincer, molette", "Pellizcar, rueda"),
+              t("Zoom", "拡大・縮小", "缩放", "확대 / 축소", "Zoomen", "Zoomer", "Zoom")),
+             (t("Space + drag", "スペース＋ドラッグ", "空格 + 拖动", "스페이스 + 끌기", "Leertaste + Ziehen", "Espace + glisser", "Espacio + arrastrar"),
+              t("Slide the view, also over a shape", "形の上でも視点をずらす", "在形状上也可平移视图", "모양 위에서도 시점 옮기기", "Ansicht verschieben, auch über Formen", "Glisser la vue, même sur une forme", "Desplazar la vista, también sobre formas")),
+             ("1 3 7", t("Look from the front, the right, the top", "前・右・上から見る", "从前、右、上方观察", "앞·오른쪽·위에서 보기", "Von vorn, rechts, oben ansehen", "Voir de face, de droite, de dessus", "Ver de frente, derecha, arriba")),
+             ("F", frame)]),
+         (t("Keys", "キー", "按键", "키", "Tasten", "Touches", "Teclas"), [
+             (t("Arrow keys", "矢印キー", "方向键", "방향키", "Pfeiltasten", "Flèches", "Flechas"),
+              t("Nudge 1 mm (Shift 10 mm)", "1mm動かす（Shiftで10mm）", "移动 1 mm（Shift 10 mm）", "1mm 이동 (Shift 10mm)", "1 mm bewegen (Umschalt 10 mm)", "Déplacer de 1 mm (Maj : 10 mm)", "Mover 1 mm (Mayús: 10 mm)")),
+             ("⌘C  ⌘V", copy + " / " + paste),
+             ("⌘D", duplicate),
+             ("⇧⌘D", mirror),
+             ("⌘Z  ⇧⌘Z", undo + " / " + redo),
+             ("Delete", delete)])]
     }
 
     static func kind(_ k: Kind) -> String { kind(k, language) }

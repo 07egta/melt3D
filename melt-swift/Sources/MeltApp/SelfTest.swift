@@ -18,6 +18,8 @@ enum SelfTest {
         gizmoDrags(size)
         history()
         adding()
+        mirroring()
+        copying()
         files()
         picking(size)
         camera(size)
@@ -259,6 +261,88 @@ enum SelfTest {
         }
     }
 
+    /// A mirrored shape must have the surface that a mirror shows, whatever its kind, turn and stretch.
+    static func mirroring() {
+        var some: [Shape] = Kind.addable.map { Shape($0, pos: V3(12, -7, 20)) }
+        // at a bend of its path a swept shape belongs to either side by a rounding error, so this one has none
+        for i in some.indices where some[i].kind == .Sweep { some[i].path = [V4(-30, 0, 0, 1), V4(20, 8, 25, 1.4)] }
+        var odd = Shape(.PrismN); odd.params.x = 5; some.append(odd)
+        var pie = Shape(.Revolve); pie.params.x = 130; some.append(pie)
+        var leaning = Shape(.Extrude); leaning.outline = [V2(-10, -10), V2(14, -10), V2(3, 16)]; some.append(leaning)
+        var bent = Shape(.Curve); bent.path = [V4(-20, 4, 0, 5), V4(0, -8, 18, 7), V4(26, 0, 9, 4)]; some.append(bent)
+        var wound = Shape(.Box); wound.size = V3(20, 12, 40); wound.twist = Twist(); some.append(wound)
+        for s in some {
+            for (n, rot) in [V3(), V3(25, -40, 70), V3(0, 90, 15)].enumerated() {
+                for i in 0..<2 {
+                    var s = s
+                    s.rot = rot
+                    // a slice that is stretched unevenly has no exact mirror image among the turned shapes
+                    if n == 1 { s.scale = s.kind == .Revolve && s.params.x < 360 ? V3(1.2, 1.2, 1.5) : V3(1.2, 0.8, 1.5) }
+                    let plane: Float = 9, t = ShapeGeometry.mirrored(s, across: i, at: plane)
+                    let a = Prepared(s), b = Prepared(t), box = ShapeGeometry.bounds(s)
+                    var worst: Float = 0
+                    for k in 1...400 {
+                        func f(_ x: Float) -> Float { let y = Float(k) * x; return y - y.rounded(.down) }
+                        let p = box.lo - box.size * 0.1 + box.size * 1.2 * V3(f(0.7549), f(0.5698), f(0.4302))
+                        var q = p; q[i] = 2 * plane - q[i]
+                        // far away a distance is only a rough guess: what counts is where the surface is
+                        let x = a.distance(p), y = b.distance(q)
+                        if min(abs(x), abs(y)) < 1.5 { worst = max(worst, abs(x - y)) }
+                    }
+                    check(worst < 0.05, "\(s.kind)\(s.twist == nil ? "" : " with a twist"), turn \(n), is mirrored across \(i == 0 ? "X" : "Y") (off by \(worst))")
+                }
+            }
+        }
+        // an ear on a head: the copy goes to the other side of the head, not of the world
+        let e = Editor(Editor.emptyScene())
+        var head = Shape(.Sphere, pos: V3(40, 0, 20)), ear = Shape(.Cone, pos: V3(52, 3, 40))
+        head.material.color = V3(1, 0, 0); ear.size = V3(4, 10, 1)
+        e.perform { $0.groups[0].shapes = [head, ear] }
+        e.select([ear.id])
+        let steps = e.undoStack.count
+        e.mirror(right: V3(1, 0, 0))
+        check(e.allShapes.count == 3 && len(e.selectedShapes[0].pos - V3(28, 3, 40)) < 0.01 && e.undoStack.count == steps + 1, "the other ear lands on the other side of the head")
+        e.select([head.id]); e.mirror(right: V3(1, 0, 0))
+        check(e.allShapes.count == 4 && len(e.selectedShapes[0].pos - head.pos) > 20, "a shape in the middle gets its copy beside it")
+    }
+
+    static func copying() {
+        func model(_ name: String, _ x: Float) -> MeltCore.Group {
+            var a = Shape(.Sphere, pos: V3(x, 0, 20)), b = Shape(.Box, pos: V3(x + 12, 0, 15))
+            a.uid = 7; b.uid = 8
+            return MeltCore.Group(name: name, shapes: [a, b])
+        }
+        let e = Editor(Editor.emptyScene())
+        e.insert(model("Dog", 0), target: V3())
+        e.duplicate(right: V3(1, 0, 0))
+        let models = e.scene.groups.filter { e.isModel($0) }
+        check(models.count == 2 && Set(models[1].shapes.map(\.id)) == e.selection, "a copied model is a model of its own")
+        check(Set(e.allShapes.map(\.uid)).count == 4, "and its parts have numbers of their own")
+        e.select([]); e.click(models[0].shapes[0].id, extend: false)
+        check(e.selection == Set(models[0].shapes.map(\.id)), "a click takes one of the two, not both")
+        e.click(models[0].shapes[0].id, extend: false, part: true); e.duplicate(right: V3(1, 0, 0))
+        check(e.scene.groups.filter { e.isModel($0) }.count == 2 && e.selection.count == 1, "one part is copied into the same model")
+
+        // through the clipboard, also into another document
+        let m = AppModel(scene: Editor.welcomeScene(), persistent: false), ball = m.editor.allShapes[0]
+        m.paste()
+        check(m.editor.allShapes.count == 2, "nothing copied, nothing pasted")
+        m.editor.select([ball.id]); m.copy(); m.paste()
+        let one = m.editor.selectedShapes
+        m.paste()
+        let two = m.editor.selectedShapes
+        check(m.editor.allShapes.count == 4 && one.count == 1 && two.count == 1 && len(one[0].pos - ball.pos) > 9 && len(two[0].pos - one[0].pos) > 9, "every paste lands beside the one before")
+        check(one[0].kind == ball.kind && len(one[0].material.color - ball.material.color) < 1e-4 && one[0].name == ball.name, "what is pasted is what was copied")
+        m.editor.select([ball.id]); m.cut()
+        check(m.editor.shape(ball.id) == nil, "cut takes it out")
+        m.newForTest(); m.paste()
+        check(m.editor.allShapes.count == 1 && len(m.editor.allShapes[0].pos - ball.pos) < 1e-3, "and it can be pasted into another document, at the same place")
+        m.editor.insert(model("Dog", 0), target: V3(80, 0, 0)); m.copy(); m.paste()
+        check(m.editor.scene.groups.filter { m.editor.isModel($0) }.count == 2, "a pasted model is a model of its own")
+        check(!m.editor.paste(Data("nonsense".utf8), offset: V3()), "a broken clipping is refused")
+        m.board.releaseGlobally()
+    }
+
     static func files() {
         let e = Editor(Editor.welcomeScene())
         e.perform { $0.melt.amount = 2.25; $0.melt.mode = .Gooey; $0.melt.drip = 3 }
@@ -304,6 +388,33 @@ enum SelfTest {
         let spot = intersect(r, planeThrough: c.target, normal: c.forward)!
         c.zoom(0.5, toward: p, size: size)
         check(near(c.project(spot, size: size)!, p, 0.5), "zoom keeps the spot under the pointer")
+        for (side, from) in [(Camera.Side.front, V3(0, -1, 0)), (.back, V3(0, 1, 0)), (.right, V3(1, 0, 0)), (.left, V3(-1, 0, 0)), (.top, V3(0, 0, 1))] {
+            var c = Camera()
+            (c.yaw, c.pitch) = side.angles(c.yaw)
+            check(dot3(c.back, from) > 0.99, "\(side) looks from there")
+        }
+        sunk()
+    }
+
+    /// What lies below the floor is covered by it, with a trace left; from below it is all there.
+    static func sunk() {
+        guard let r = Renderer() else { print("note: no Metal here, the floor was not checked"); return }
+        var scene = Editor.emptyScene()
+        scene.env.grid = false
+        let size = CGSize(width: 300, height: 300)
+        func light(_ shown: Bool, _ p: V3, _ c: Camera) -> Float? {
+            r.setMesh((shown ? PreviewMesh.build(scene, cells: 60, threads: 4) : nil) ?? PreviewMesh())
+            guard let at = c.project(p, size: size), let i = r.image(Frame(camera: c, size: size, env: scene.env), width: 300, height: 300), let d = i.dataProvider?.data, let b = CFDataGetBytePtr(d) else { return nil }
+            let k = Int(at.y) * i.bytesPerRow + Int(at.x) * 4
+            return (Float(b[k]) + Float(b[k + 1]) + Float(b[k + 2])) / 765
+        }
+        scene.groups[0].shapes = [Shape(.Sphere, pos: V3(), material: Material(color: V3(0.1, 0.1, 0.1)))]
+        let above = Camera(target: V3(), yaw: 0, pitch: 0.3), below = Camera(target: V3(), yaw: 0, pitch: -0.5)
+        let low = norm(V3(0, -1, -0.45)) * 20, high = norm(V3(0, -1, 0.4)) * 20
+        if let floor = light(false, low, above), let covered = light(true, low, above), let body = light(true, high, above), let under = light(true, low, below) {
+            check(abs(covered - floor) < 0.16 && body < floor - 0.3, "the floor covers what has sunk into it (\(floor), \(covered), \(body))")
+            check(under < floor - 0.3, "from below it can be seen (\(under))")
+        } else { check(false, "the floor can be drawn") }
     }
 
     static func preview() {

@@ -26,12 +26,16 @@ vertex Full full_v(uint i [[vertex_id]]) {
     float2 p = float2((i << 1) & 2, i & 2);
     Full o; o.pos = float4(p * 2.0 - 1.0, 1.0, 1.0); o.uv = p; return o;
 }
-fragment float4 backdrop_f(Full in [[stage_in]], constant U& u [[buffer(1)]]) {
+// `uv`: 0...1 over the picture, up is up
+static float3 studio(constant U& u, float2 uv) {
     float3 base = u.backdrop.rgb;
     // a studio sweep: brightest where the floor turns into the wall
-    float3 c = mix(base * 0.955, bright(base) ? mix(base, u.skyTop.rgb, 0.4) : base * 1.2, smoothstep(0.0, 0.9, in.uv.y));
-    c += 0.05 * exp(-6.0 * pow(in.uv.y - 0.62, 2.0) - 2.0 * pow(in.uv.x - 0.5, 2.0));
-    c *= 1.0 - 0.10 * dot(in.uv - 0.5, in.uv - 0.5);
+    float3 c = mix(base * 0.955, bright(base) ? mix(base, u.skyTop.rgb, 0.4) : base * 1.2, smoothstep(0.0, 0.9, uv.y));
+    c += 0.05 * exp(-6.0 * pow(uv.y - 0.62, 2.0) - 2.0 * pow(uv.x - 0.5, 2.0));
+    return c * (1.0 - 0.10 * dot(uv - 0.5, uv - 0.5));
+}
+fragment float4 backdrop_f(Full in [[stage_in]], constant U& u [[buffer(1)]]) {
+    float3 c = studio(u, in.uv);
     // a trace of noise, or the wide gradient shows steps
     float grain = fract(sin(dot(in.pos.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
     return float4(min(c, 1.0) + grain / 255.0, 1.0);
@@ -119,6 +123,11 @@ fragment float4 mesh_f(M in [[stage_in]], constant U& u [[buffer(1)]], depth2d<f
     c = srgb(tone(c * u.params.x));
     if (in.sel > 0.01) {
         c = mix(c, float3(1.0, 0.86, 0.80), saturate(in.sel) * (0.05 + 0.22 * pow(1.0 - nv, 2.5)));
+    }
+    // the floor covers what has sunk into it, all but a trace that tells it is still there
+    if (u.skyTop.w > 0.5 && in.world.z < 0.0) {
+        float4 q = u.viewProj * float4(in.world, 1.0);
+        c = mix(c, min(studio(u, q.xy / q.w * 0.5 + 0.5), 1.0), 0.86);
     }
     return float4(c, 1.0);
 }

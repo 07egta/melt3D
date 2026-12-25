@@ -15,6 +15,22 @@ struct Camera: Equatable {
     /// Short of straight up or down, so the view can never flip over a pole.
     static let maxPitch: Float = 1.53
 
+    /// The views to jump to. `start` also shows everything again.
+    enum Side: Int, CaseIterable {
+        case start, front, back, right, left, top
+        /// Yaw and pitch. From the top the picture keeps the way it was turned.
+        func angles(_ yaw: Float) -> (Float, Float) {
+            switch self {
+            case .start: return (Camera().yaw, Camera().pitch)
+            case .front: return (0, 0)
+            case .back: return (.pi, 0)
+            case .right: return (.pi / 2, 0)
+            case .left: return (-.pi / 2, 0)
+            case .top: return ((yaw / (.pi / 2)).rounded() * .pi / 2, Camera.maxPitch)
+            }
+        }
+    }
+
     var back: V3 { V3(cos(pitch) * sin(yaw), -cos(pitch) * cos(yaw), sin(pitch)) }
     var eye: V3 { target + back * distance }
     var forward: V3 { -back }
