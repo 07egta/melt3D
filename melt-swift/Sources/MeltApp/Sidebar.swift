@@ -8,9 +8,6 @@ private let moreKinds: [Kind] = firstKinds + Kind.addable.filter { !firstKinds.c
 struct Sidebar: View {
     @ObservedObject var model: AppModel
     @State private var showAll = false
-    @State private var renaming: UUID?
-    @State private var draft = ""
-    @FocusState private var renameFocus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -21,40 +18,67 @@ struct Sidebar: View {
                     Button { withAnimation(.snappy(duration: 0.25)) { showAll.toggle() } } label: {
                         HStack(spacing: 3) {
                             Text(showAll ? Str.less : Str.more).font(Theme.text(11.5))
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showAll ? 180 : 0))
+                            Image(systemName: "chevron.down").font(Theme.symbol(9, .bold)).rotationEffect(.degrees(showAll ? 180 : 0))
                         }
                         .foregroundStyle(Theme.soft).padding(.horizontal, 7).padding(.vertical, 4)
                     }
                     .buttonStyle(SoftButton(radius: 8))
                 }
                 .padding(.leading, 8).padding(.trailing, 2).padding(.bottom, 2)
-                if showAll { ScrollView { tiles(moreKinds) }.frame(maxHeight: 330) } else { tiles(firstKinds) }
+                if showAll { ScrollView { tiles(moreKinds, scrolls: .vertical) }.frame(maxHeight: pt(330)) } else { tiles(firstKinds) }
             }
             .padding(8)
             .card()
-            if !model.editor.allShapes.isEmpty { layers }
+            if !model.editor.allShapes.isEmpty { ShapeList(model: model).card() }
         }
-        .frame(width: 214)
+        .frame(width: Layout.side)
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private func tiles(_ kinds: [Kind]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(64), spacing: 3), count: 3), spacing: 2) {
-            ForEach(kinds, id: \.self) { k in
-                ShapeTile(model: model, kind: k, name: Str.kind(k)).background { if k == .Sphere { TourSpot(tour: model.tour, spot: .tile) } }
-            }
+    private func tiles(_ kinds: [Kind], scrolls: Axis? = nil) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(pt(64)), spacing: 3), count: 3), spacing: 2) {
+            ForEach(kinds, id: \.self) { ShapeTile(model: model, kind: $0, name: Str.kind($0), scrolls: scrolls) }
         }
     }
+}
 
-    // MARK: the list
+/// The shapes in one line, down the side or along the bottom, where there is no room for the sidebar.
+struct ShapeStrip: View {
+    @ObservedObject var model: AppModel
+    let upright: Bool
+    @State private var listed = false
 
-    private var layers: some View {
+    var body: some View {
+        let line = upright ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        line {
+            // what is hidden can only be shown again from the list
+            IconButton(symbol: "square.3.layers.3d", title: Str.shapes, on: listed) { listed = true }
+                .disabled(model.editor.allShapes.isEmpty)
+                .popover(isPresented: $listed) { ShapeList(model: model).frame(width: Layout.side + 20).frame(maxHeight: 460).presentationCompactAdaptation(.popover) }
+            ScrollView(upright ? .vertical : .horizontal) {
+                line { ForEach(moreKinds, id: \.self) { ShapeTile(model: model, kind: $0, name: Str.kind($0), scrolls: upright ? .vertical : .horizontal) } }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(upright ? .vertical : .horizontal, 6)
+        .frame(width: upright ? Layout.strip : nil, height: upright ? nil : Layout.strip)
+        .card()
+    }
+}
+
+/// What is there, by name: to pick, hide, rename and put in order.
+struct ShapeList: View {
+    @ObservedObject var model: AppModel
+    @State private var renaming: UUID?
+    @State private var draft = ""
+    @FocusState private var renameFocus: Bool
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(Str.shapes).font(Theme.title()).foregroundStyle(Theme.ink).padding(.leading, 8).padding(.top, 3)
             FitScroll { rows }
         }
         .padding(8)
-        .card()
     }
     private var rows: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -68,8 +92,8 @@ struct Sidebar: View {
 
     private func eye(_ on: Bool, _ toggle: @escaping () -> Void) -> some View {
         Button { model.settle(); toggle() } label: {
-            Image(systemName: on ? "eye" : "eye.slash").font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(on ? Theme.soft.opacity(0.7) : Theme.ink).frame(width: 26, height: 22)
+            Image(systemName: on ? "eye" : "eye.slash").font(Theme.symbol(11.5, .medium))
+                .foregroundStyle(on ? Theme.soft.opacity(0.7) : Theme.ink).frame(width: Device.touch ? 44 : 26, height: Device.touch ? 38 : 22)
         }
         .buttonStyle(SoftButton(radius: 7))
         .help(Str.hide)
@@ -91,17 +115,17 @@ struct Sidebar: View {
     private func row(_ s: Shape) -> some View {
         let on = model.editor.selection.contains(s.id)
         return HStack(spacing: 7) {
-            ShapePicture(kind: s.kind, color: s.material.color).frame(width: 26, height: 26)
+            ShapePicture(kind: s.kind, color: s.material.color).frame(width: pt(26), height: pt(26))
             if renaming == s.id {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain).font(Theme.text())
                     .focused($renameFocus)
                     .onSubmit { rename(s.id) }
-                    .onExitCommand { renaming = nil }
+                    .onEscape { renaming = nil }
                     .onChange(of: renameFocus) { _, focused in if !focused { rename(s.id) } }
             } else {
                 Text(Str.shown(s)).font(Theme.text()).foregroundStyle(Theme.ink).lineLimit(1)
-                if s.op == .Subtract { Image(systemName: "scissors").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.heat).help(Str.cut) }
+                if s.op == .Subtract { Image(systemName: "scissors").font(Theme.symbol(10, .semibold)).foregroundStyle(Theme.heat).help(Str.cut) }
             }
             Spacer(minLength: 0)
             eye(s.visible) { model.editor.update([s.id]) { $0.visible.toggle() } }
@@ -112,8 +136,7 @@ struct Sidebar: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if renaming != s.id { model.endTyping() }
-            let flags = NSEvent.modifierFlags
-            model.editor.click(s.id, extend: flags.contains(.command) || flags.contains(.shift), part: true)
+            model.editor.click(s.id, extend: model.addsToSelection, part: true)
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             draft = Str.shown(s)
@@ -142,23 +165,30 @@ struct ShapeTile: View {
     let kind: Kind
     /// Handed in, so that a new language redraws the tile.
     let name: String
+    var scrolls: Axis?
     @State private var over = false
     @State private var pulling = false
+    @GestureState private var held = false
 
     var body: some View {
         VStack(spacing: 0) {
             ShapePicture(kind: kind, color: Editor.tileColor(kind))
-                .frame(width: 50, height: 46)
+                .frame(width: pt(50), height: pt(46))
                 .scaleEffect(over ? 1.10 : 1)
                 .offset(y: over ? -2 : 0)
             Text(name).font(Theme.text(10.5)).foregroundStyle(over ? Theme.ink : Theme.soft).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .frame(width: 64, height: 66)
+        .frame(width: pt(64), height: pt(66))
+        .background { if kind == .Sphere { TourSpot(tour: model.tour, spot: .tile) } }
         .background(over ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .contentShape(Rectangle())
         .animation(.spring(response: 0.25, dampingFraction: 0.6), value: over)
         .onHover { over = $0 }
+        #if os(iOS)
+        .overlay { TileTouch(model: model, kind: kind, scrolls: scrolls) }
+        #else
         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($held) { _, on, _ in on = true }
             .onChanged { g in
                 if !pulling && hypot(g.translation.width, g.translation.height) < 6 { return }
                 pulling = true
@@ -168,6 +198,9 @@ struct ShapeTile: View {
                 if pulling { model.endPull(keep: !model.isOverPanel(g.location)) } else { model.add(kind) }
                 pulling = false
             })
+        // the system took the pointer away
+        .onChange(of: held) { _, on in if !on && pulling { model.endPull(keep: false); pulling = false } }
+        #endif
         .help(Str.tileHelp)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)

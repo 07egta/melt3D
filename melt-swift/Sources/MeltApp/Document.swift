@@ -1,5 +1,5 @@
-// The open document: the editor plus files, autosave, export and the link to the 3D view.
-import AppKit
+// The open document: the editor plus files, autosave, export and the link to the 3D view. The dialogs are in
+// Mac/DocumentMac.swift and Pad/DocumentPad.swift.
 import SwiftUI
 import UniformTypeIdentifiers
 import MeltCore
@@ -19,11 +19,13 @@ final class AppModel: ObservableObject {
     let preview = Preview()
     let renderer = Renderer()
     weak var viewport: ViewportView?
-    weak var window: NSWindow?
+    weak var window: PlatformWindow?
 
-    @Published private(set) var url: URL?
+    @Published var url: URL?
     @Published var showLibrary = false
     @Published var showHelp = false
+    /// Taps add to the selection. Only where there is no Shift key.
+    @Published var several = false
     let tour = Tour()
     /// The document put aside while the tutorial uses the window.
     private var shelf: (work: Editor.Shelf, url: URL?, saved: MeltCore.Scene)?
@@ -31,17 +33,20 @@ final class AppModel: ObservableObject {
     /// The file just written, offered for a few seconds.
     @Published var exported: URL?
 
-    private var savedScene: MeltCore.Scene
+    var savedScene: MeltCore.Scene
     private var submitted: MeltCore.Scene?
     private var shownGeneration = 0
     private var autosaveTimer: Timer?
     private var coalesceTimer: Timer?
     private var autosaved: MeltCore.Scene?
-    private let persistent: Bool
+    /// What the last run left behind has been looked at. Until then nothing may be put in its place.
+    var lookedBack = false
+    let persistent: Bool
     private let autosaveQueue = DispatchQueue(label: "melt.autosave")
 
-    static let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Melt3D-Swift")
-    private var recoveryURL: URL { AppModel.supportDir.appendingPathComponent("recovery.meltcad") }
+    /// The iPad app has a place of its own, also when it runs on a Mac beside the Mac app. Its rehearsal uses yet another.
+    static var supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Device.touch ? "Melt3D-Swift-iPad" : "Melt3D-Swift")
+    var recoveryURL: URL { AppModel.supportDir.appendingPathComponent("recovery.meltcad") }
 
     init(scene: MeltCore.Scene = Editor.welcomeScene(), persistent: Bool = true) {
         editor = Editor(scene)
@@ -62,7 +67,7 @@ final class AppModel: ObservableObject {
     var calmPanels = false { didSet { if oldValue && !calmPanels { objectWillChange.send() } } }
     private var lastPanels = Date.distantPast
 
-    private func changed() {
+    func changed() {
         if !calmPanels || Date().timeIntervalSince(lastPanels) > 0.12 {
             lastPanels = Date()
             objectWillChange.send()
@@ -74,25 +79,17 @@ final class AppModel: ObservableObject {
             preview.submit(editor.scene)
             if persistent && !isFirst { scheduleAutosave() }
         }
-        window?.isDocumentEdited = isEdited
-        window?.representedURL = url
+        showInTitle()
         viewport?.forgetPointer()
         viewport?.redraw()
         updateMenus()
         tour.look()
     }
-    private var recent: [URL] = []
-    func readRecent() {
-        if persistent { recent = NSDocumentController.shared.recentDocumentURLs }
-        updateMenus()
-    }
+    /// Files opened lately, for the menu.
+    var recent: [URL] = [] { didSet { updateMenus() } }
     private func updateMenus() {
         let now = MenuState.Shown(language: Str.language, tool: editor.tool, chosen: !editor.selection.isEmpty, shapes: editor.scene.groups.contains { !$0.shapes.isEmpty }, recent: recent)
         if now != menus.shown { menus.shown = now }
-    }
-    private func remember(_ file: URL) {
-        if persistent { NSDocumentController.shared.noteNewRecentDocumentURL(file) }
-        readRecent()
     }
     private func show(_ mesh: PreviewMesh) {
         if mesh.generation < shownGeneration { return }
@@ -107,14 +104,11 @@ final class AppModel: ObservableObject {
     }
     func attach(_ v: ViewportView) {
         viewport = v
-        DispatchQueue.main.async { [weak v] in
-            v?.frameShapes(animated: false)
-            v?.window?.makeFirstResponder(v)
+        DispatchQueue.main.async { [weak self, weak v] in
+            v?.fit(animated: false)
+            self?.endTyping()
         }
     }
-
-    /// Finishes any number being typed, so it lands on the shape it was typed for.
-    func endTyping() { window?.makeFirstResponder(viewport) }
 
     func setLanguage(_ l: Language) {
         Str.language = l
@@ -220,7 +214,7 @@ final class AppModel: ObservableObject {
         if pulled != nil { if keep { editor.endGesture() } else { editor.cancelGesture() } }
         pulled = nil
     }
-    func isOverPanel(_ p: CGPoint) -> Bool { p.x < Layout.margin + 214 }
+    func isOverPanel(_ p: CGPoint) -> Bool { viewport.map { Layout.overTiles(p, $0.bounds.size, bottom: $0.safeAreaInsets.bottom) } ?? false }
     func undo() {
         if viewport?.cancelDrag() == true { return }
         settle(); editor.undo()
@@ -231,16 +225,15 @@ final class AppModel: ObservableObject {
     func mirror() { settle(); editor.mirror(right: camera.right); if !editor.selection.isEmpty { revealSelection() } }
 
     /// Where copied shapes go. Tests have one of their own, so they leave the user's alone.
-    lazy var board: NSPasteboard = persistent ? .general : NSPasteboard(name: .init("melt3d.test.\(ProcessInfo.processInfo.processIdentifier)"))
-    static let clip = NSPasteboard.PasteboardType("app.melt3d.shapes")
+    lazy var board = Clipboard(shared: persistent)
+    static let clip = "app.melt3d.shapes"
     /// Which clipping was pasted last and how often, so that every copy lands beside the one before.
     private var pasted = (clip: -1, times: 0)
     func copy() {
         settle()
         guard let d = editor.clipping() else { return }
-        board.clearContents()
-        board.setData(d, forType: AppModel.clip)
-        pasted = (board.changeCount, 0)
+        board.data = d
+        pasted = (board.count, 0)
     }
     func cut() {
         if editor.selection.isEmpty { return }
@@ -251,8 +244,8 @@ final class AppModel: ObservableObject {
     }
     func paste() {
         settle()
-        guard let d = board.data(forType: AppModel.clip) else { return }
-        if pasted.clip != board.changeCount { pasted = (board.changeCount, 0) }
+        guard let d = board.data else { return }
+        if pasted.clip != board.count { pasted = (board.count, 0) }
         let n = pasted.times + 1
         if editor.paste(d, offset: mainAxis(camera.right) * 10 * Float(n)) { pasted.times = n; revealSelection() }
     }
@@ -273,74 +266,31 @@ final class AppModel: ObservableObject {
 
     // MARK: files
 
-    /// Asks what to do with unsaved work. False means stay.
-    func confirmDiscard() -> Bool {
-        settle()
-        endTour()
-        if !isEdited { return true }
-        let a = NSAlert()
-        a.messageText = Str.saveChanges(name)
-        a.informativeText = Str.saveChangesInfo
-        a.addButton(withTitle: Str.save)
-        a.addButton(withTitle: Str.cancel)
-        a.addButton(withTitle: Str.dontSave)
-        switch a.runModal() {
-        case .alertFirstButtonReturn: return save()
-        case .alertThirdButtonReturn: return true
-        default: return false
-        }
-    }
-    func alert(_ title: String, _ info: String) {
-        let a = NSAlert()
-        a.messageText = title
-        a.informativeText = info
-        a.runModal()
-    }
-    private func replace(_ scene: MeltCore.Scene, url: URL?) {
+    func replace(_ scene: MeltCore.Scene, url: URL?) {
         savedScene = scene
         self.url = url
         editor.load(scene)
         clearRecovery()
         viewport?.frameShapes(animated: false)
     }
-    func newDocument() {
-        if confirmDiscard() { replace(Editor.emptyScene(), url: nil) }
-    }
+    func newDocument() { whenSafe { [self] in replace(Editor.emptyScene(), url: nil) } }
     /// New without the question about unsaved work.
     func newForTest() { replace(Editor.emptyScene(), url: nil) }
-    func openDocument() {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = [meltType]
-        if p.runModal() == .OK, let u = p.url { open(u) }
-    }
     func open(_ file: URL) {
         do {
-            let scene = try MeltCore.Scene(data: Data(contentsOf: file))
-            if !confirmDiscard() { return }
-            replace(scene, url: file)
-            remember(file)
+            let scene = try MeltCore.Scene(data: Files.read(file))
+            whenSafe { [self] in
+                replace(scene, url: file)
+                remember(file)
+            }
         } catch {
             alert(Str.cannotOpen, "\(file.lastPathComponent)\n\(error.localizedDescription)")
         }
     }
-    @discardableResult
-    func save() -> Bool {
-        endTour()
-        guard let url else { return saveAs() }
-        return write(to: url)
-    }
-    @discardableResult
-    func saveAs() -> Bool {
-        endTour()
-        let p = NSSavePanel()
-        p.allowedContentTypes = [meltType]
-        p.nameFieldStringValue = name + ".meltcad"
-        return p.runModal() == .OK && p.url != nil && write(to: p.url!)
-    }
     func write(to file: URL) -> Bool {
         settle()
         do {
-            try editor.scene.fileData().write(to: file, options: .atomic)
+            try Files.write(editor.scene.fileData(), to: file)
             url = file
             savedScene = editor.scene
             clearRecovery()
@@ -359,7 +309,7 @@ final class AppModel: ObservableObject {
         if autosaveTimer?.isValid == true { return }
         autosaveTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in self?.autosave() }
     }
-    private func autosave() {
+    func autosave() {
         // practice is not work: the file keeps what was put aside
         if !persistent || tour.running { return }
         let scene = editor.scene
@@ -372,27 +322,14 @@ final class AppModel: ObservableObject {
             try? scene.fileData().write(to: file, options: .atomic)
         }
     }
+    /// Waits until what was handed over is on disk.
+    func flushAutosave() { autosaveQueue.sync {} }
     func clearRecovery() {
         guard persistent else { return }
         autosaveTimer?.invalidate()
         autosaved = nil
         let file = recoveryURL
         autosaveQueue.sync { try? FileManager.default.removeItem(at: file) }
-    }
-    /// A recovery file left behind means the last run did not end properly.
-    func offerRecovery() {
-        guard persistent, let data = try? Data(contentsOf: recoveryURL), let scene = try? MeltCore.Scene(data: data) else { return }
-        let a = NSAlert()
-        a.messageText = Str.recoverTitle
-        a.informativeText = Str.recoverInfo
-        a.addButton(withTitle: Str.recover)
-        a.addButton(withTitle: Str.discard)
-        if a.runModal() == .alertFirstButtonReturn {
-            editor.load(scene)
-            viewport?.frameShapes(animated: false)
-        } else {
-            clearRecovery()
-        }
     }
 
     // MARK: export
@@ -402,10 +339,7 @@ final class AppModel: ObservableObject {
         if exporting { return }
         settle()
         endTour()
-        let p = NSSavePanel()
-        p.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .data]
-        p.nameFieldStringValue = "\(name).\(format.fileExtension)"
-        guard p.runModal() == .OK, let file = p.url else { return }
+        guard let file = placeForExport("\(name).\(format.fileExtension)") else { return }
         let scene = editor.scene, modelName = name
         exporting = true; exported = nil
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -427,8 +361,7 @@ final class AppModel: ObservableObject {
                 self?.exporting = false
                 if let problem { self?.alert(Str.cannotExport, problem); return }
                 if gaps { self?.alert(Str.gapsTitle, Str.gapsInfo) }
-                self?.exported = file
-                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if self?.exported == file { self?.exported = nil } }
+                self?.handOver(file)
             }
         }
     }

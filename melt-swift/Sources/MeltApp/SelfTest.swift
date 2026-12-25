@@ -24,6 +24,7 @@ enum SelfTest {
         files()
         picking(size)
         camera(size)
+        fingers()
         preview()
         print("\(checks - failures)/\(checks) checks passed")
         return failures == 0
@@ -360,7 +361,7 @@ enum SelfTest {
         m.editor.insert(model("Dog", 0), target: V3(80, 0, 0)); m.copy(); m.paste()
         check(m.editor.scene.groups.filter { m.editor.isModel($0) }.count == 2, "a pasted model is a model of its own")
         check(!m.editor.paste(Data("nonsense".utf8), offset: V3()), "a broken clipping is refused")
-        m.board.releaseGlobally()
+        m.board.release()
     }
 
     static func files() {
@@ -380,6 +381,112 @@ enum SelfTest {
         }
         do { _ = try MeltCore.Scene(data: Data("nonsense".utf8)); check(false, "bad file is refused") }
         catch { check(!error.localizedDescription.isEmpty, "bad file gives words") }
+    }
+
+    /// Fingers on the 3D view. They work the same whether an iPad or this test puts them down.
+    static func fingers() {
+        let m = AppModel(scene: Editor.welcomeScene(), persistent: false), e = m.editor
+        guard let r = m.renderer else { check(false, "a view for the fingers"); return }
+        let v = ViewportView(model: m, renderer: r)
+        v.frame = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        m.viewport = v
+        v.frameShapes(animated: false)
+        let f = Fingers(v), start = v.camera, size = v.bounds.size
+        let a = e.allShapes[0].id, b = e.allShapes[1].id, nothing = CGPoint(x: 40, y: 40)
+        /// Where the shape is seen and nothing else is in front of it.
+        func on(_ id: UUID) -> CGPoint {
+            let c = v.camera.project(e.shape(id)!.pos, size: size)!
+            for d in stride(from: CGFloat(0), to: 160, by: 8) {
+                for k in 0..<8 {
+                    let w = CGFloat(k) * .pi / 4, p = CGPoint(x: c.x + cos(w) * d, y: c.y + sin(w) * d)
+                    if v.pick(p)?.id == id && v.part(at: p, reach: Fingers.reach) == nil { return p }
+                }
+            }
+            return c
+        }
+        func tap(_ p: CGPoint) { f.down(1, p); f.move([1: CGPoint(x: p.x + 4, y: p.y + 3)]); f.up(1) }
+        func drag(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat, lift: Bool = true) {
+            f.down(1, p)
+            for i in 1...10 { f.move([1: CGPoint(x: p.x + dx * CGFloat(i) / 10, y: p.y + dy * CGFloat(i) / 10)]) }
+            if lift { f.up(1) }
+        }
+
+        e.select([])
+        tap(on(a)); check(e.selection == [a], "a tap takes a shape, though a finger never stays quite still")
+        check(v.camera == start, "and leaves the view alone")
+        tap(on(b)); check(e.selection == [b], "the next tap takes another instead")
+        f.adds = { true }; tap(on(a)); check(e.selection == [a, b], "with \"select several\" it is added"); f.adds = { false }
+        tap(nothing); check(e.selection.isEmpty, "a tap on nothing lets go of everything")
+
+        var before = e.shape(a)!.pos
+        drag(on(a), 90, 0)
+        check(len(e.shape(a)!.pos - before) > 5 && e.shape(a)!.pos.z == before.z, "one finger pulls a shape over the floor")
+        check(v.camera == start, "while the view stays")
+        m.undo(); check(e.shape(a)!.pos == before, "one pull is one step to undo")
+
+        e.select([])
+        drag(nothing, 60, 30)
+        check(v.camera.target != start.target && v.camera.yaw == start.yaw && v.camera.distance == start.distance, "one finger on nothing slides the view")
+
+        // two fingers, side by side
+        func two(_ from: (CGPoint, CGPoint), _ to: (CGPoint, CGPoint)) {
+            func way(_ p: CGPoint, _ q: CGPoint, _ i: Int) -> CGPoint { CGPoint(x: p.x + (q.x - p.x) * CGFloat(i) / 12, y: p.y + (q.y - p.y) * CGFloat(i) / 12) }
+            f.down(1, from.0); f.down(2, from.1)
+            for i in 1...12 { f.move([1: way(from.0, to.0, i), 2: way(from.1, to.1, i)]) }
+        }
+        let p = on(a), q = CGPoint(x: p.x + 90, y: p.y)
+        var cam = v.camera; before = e.shape(a)!.pos
+        // not quite together, as hands are
+        two((p, q), (CGPoint(x: p.x + 100, y: p.y + 20), CGPoint(x: q.x + 108, y: q.y + 16)))
+        check(abs(v.camera.yaw - cam.yaw) > 0.5 && v.camera.distance == cam.distance, "two fingers turn the view and do not zoom by accident")
+        check(e.shape(a)!.pos == before && e.selection.isEmpty, "whatever is below them")
+        cam = v.camera
+        f.up(1); f.move([2: CGPoint(x: 700, y: 500)]); f.up(2)
+        check(v.camera == cam && e.selection.isEmpty, "the finger that is left over does nothing")
+        two((CGPoint(x: 500, y: 400), CGPoint(x: 600, y: 400)), (CGPoint(x: 400, y: 402), CGPoint(x: 702, y: 398)))
+        f.up(2); f.up(1)
+        check(v.camera.distance < cam.distance * 0.5 && v.camera.yaw == cam.yaw, "spreading them comes closer and does not turn")
+
+        // handles
+        v.frameShapes(animated: false, everything: true)
+        e.select([a])
+        // as far beside the arrow as a fingertip may be off, where no other handle is nearer
+        var beside: CGPoint?
+        if let g = Gizmo(editor: e, camera: v.camera, size: size), let end = g.ends[2] {
+            for i in 0..<12 where beside == nil {
+                let k = 0.9 - CGFloat(i) * 0.05
+                for off in [CGFloat(-18), 18] {
+                    let p = CGPoint(x: g.at.x + (end.x - g.at.x) * k + off, y: g.at.y + (end.y - g.at.y) * k)
+                    if v.part(at: p) == nil && v.part(at: p, reach: Fingers.reach) == .axis(2) { beside = p }
+                }
+            }
+        }
+        if let beside {
+            check(true, "a finger beside an arrow means the arrow, a pointer does not")
+            before = e.shape(a)!.pos
+            drag(beside, 0, -50, lift: false)
+            check(e.shape(a)!.pos.z > before.z + 3 && e.shape(a)!.pos.x == before.x, "and pulls it up")
+            let height = e.shape(a)!.pos.z
+            f.down(2, CGPoint(x: 900, y: 600)); f.move([2: CGPoint(x: 800, y: 500)])
+            check(e.shape(a)!.pos.z == height && v.isPulling, "a hand laid on the glass changes nothing")
+            f.up(2); f.cancel()
+            check(e.shape(a)!.pos == before && !v.isDragging, "taken away by the system, the shape goes back")
+        } else { check(false, "a finger beside an arrow means the arrow") }
+
+        // holding still
+        var menu: CGPoint?
+        f.onHold = { menu = $0 }
+        e.select([])
+        let spot = on(b)
+        f.down(1, spot); f.held()
+        check(menu == spot && v.entries(at: spot).last?.title == Str.delete && e.selection == [b], "a finger held still opens the menu of that shape")
+        f.move([1: nothing]); f.up(1)
+        check(e.selection == [b] && !v.isDragging, "and lifting it does nothing more")
+        menu = nil
+        drag(on(b), 40, 0, lift: false); f.held()
+        check(menu == nil && v.isPulling, "no menu in the middle of a pull")
+        f.up(1)
+        check(!v.isDragging, "everything is let go in the end")
     }
 
     static func picking(_ size: CGSize) {

@@ -1,3 +1,4 @@
+#if os(macOS)
 // Starts the app, or one of the windowless modes used to check it.
 import AppKit
 import SwiftUI
@@ -12,6 +13,7 @@ enum EntryPoint {
         if args.first == "--selftest" { exit(SelfTest.run() ? 0 : 1) }
         if args.first == "--snapshot" { exit(Snapshot.run(Array(args.dropFirst()))) }
         if args.first == "--icon", args.count > 1 { exit(Snapshot.icons(args[1])) }
+        if args.first == "--ipad-icon", args.count > 1 { exit(Snapshot.write(ShapeArt.appIcon(1024, full: true), args[1])) }
         Str.language.tellSystem()
         if args.first == "--drive" { exit(Drive.run(Array(args.dropFirst()))) }
         if args.first == "--bench" { exit(Bench.run(Array(args.dropFirst()))) }
@@ -48,23 +50,23 @@ enum Snapshot {
                 print("nothing could be rendered")
                 return 1
             }
-            let url = URL(fileURLWithPath: files[1])
-            guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return 1 }
-            CGImageDestinationAddImage(dest, image, nil)
-            return CGImageDestinationFinalize(dest) ? 0 : 1
+            return write(image, files[1])
         } catch {
             print(error.localizedDescription)
             return 1
         }
     }
 
+    static func write(_ image: CGImage?, _ file: String) -> Int32 {
+        guard let image, let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: file) as CFURL, UTType.png.identifier as CFString, 1, nil) else { return 1 }
+        CGImageDestinationAddImage(dest, image, nil)
+        return CGImageDestinationFinalize(dest) ? 0 : 1
+    }
+
     /// The pictures of an .iconset folder.
     static func icons(_ folder: String) -> Int32 {
         for (name, px) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 64), ("128x128", 128), ("128x128@2x", 256), ("256x256", 256), ("256x256@2x", 512), ("512x512", 512), ("512x512@2x", 1024)] {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("icon_\(name).png")
-            guard let image = ShapeArt.appIcon(px), let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return 1 }
-            CGImageDestinationAddImage(dest, image, nil)
-            if !CGImageDestinationFinalize(dest) { return 1 }
+            if write(ShapeArt.appIcon(px), folder + "/icon_\(name).png") != 0 { return 1 }
         }
         return 0
     }
@@ -126,3 +128,4 @@ enum Snapshot {
         return ctx.makeImage()
     }
 }
+#endif

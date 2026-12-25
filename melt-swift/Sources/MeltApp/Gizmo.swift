@@ -25,7 +25,10 @@ enum GizmoPart: Equatable {
 }
 
 struct Gizmo {
-    static let arrow: CGFloat = 78, reach: CGFloat = 11
+    /// How long an arrow is on screen. Fingers need more room between the handles.
+    static let arrow: CGFloat = Device.touch ? 104 : 78
+    /// How near a pointer has to be.
+    static let reach: CGFloat = 11
     let tool: GizmoTool
     let center: V3
     let at: CGPoint
@@ -78,14 +81,20 @@ struct Gizmo {
     }
     static func axis(_ i: Int) -> V3 { var a = V3(); a[i] = 1; return a }
 
-    /// Which handle is under the pointer. Nearer, smaller things win over big ones.
-    func hit(_ p: CGPoint) -> GizmoPart? {
+    /// Which handle is at a point. A finger, with a longer reach, takes what is right below it first, then what is near.
+    func hit(_ p: CGPoint, reach: CGFloat = Gizmo.reach) -> GizmoPart? {
+        for r in stride(from: Gizmo.reach, through: max(reach, Gizmo.reach), by: Gizmo.reach / 2) { if let part = hit(p, within: r) { return part } }
+        return nil
+    }
+    /// Smaller things win over big ones.
+    private func hit(_ p: CGPoint, within reach: CGFloat) -> GizmoPart? {
         func far(_ q: CGPoint) -> CGFloat { hypot(p.x - q.x, p.y - q.y) }
+        // the middle does not grow: that is where a finger takes the shape itself
         if tool != .turn && far(at) < Gizmo.reach { return .middle }
-        for (k, f) in faces.enumerated() { if let f, far(f) < Gizmo.reach { return .face(k) } }
+        if let (k, f) = faces.enumerated().compactMap({ i, f in f.map { (i, far($0)) } }).min(by: { $0.1 < $1.1 }), f < reach { return .face(k) }
         for (i, q) in planes.enumerated() { if let q, inside(p, q) { return .plane(i) } }
         var best: (GizmoPart, CGFloat)?
-        func consider(_ part: GizmoPart, _ d: CGFloat) { if d < Gizmo.reach && d < (best?.1 ?? .greatestFiniteMagnitude) { best = (part, d) } }
+        func consider(_ part: GizmoPart, _ d: CGFloat) { if d < reach && d < (best?.1 ?? .greatestFiniteMagnitude) { best = (part, d) } }
         for i in 0..<3 {
             if tool != .turn, let e = ends[i] { consider(.axis(i), segmentDistance(p, at, e)) }
             for k in 1..<max(arcs[i].count, 1) { consider(.arc(i), segmentDistance(p, arcs[i][k - 1], arcs[i][k])) }

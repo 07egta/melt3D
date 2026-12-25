@@ -1,13 +1,9 @@
 // The look of the app: ink on soft white, and heat (amber to red) for everything that melts.
 import SwiftUI
-import AppKit
 
 enum Theme {
     private static func pair(_ light: (Double, Double, Double, Double), _ dark: (Double, Double, Double, Double)) -> Color {
-        Color(nsColor: NSColor(name: nil) { look in
-            let c = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
-        })
+        Color(light: light, dark: dark)
     }
     static let ink = pair((0.12, 0.11, 0.16, 1), (0.95, 0.94, 0.97, 1))
     static let soft = pair((0.40, 0.39, 0.47, 1), (0.68, 0.67, 0.74, 1))
@@ -24,13 +20,17 @@ enum Theme {
     static let melt = LinearGradient(colors: [Color(.sRGB, red: 1.0, green: 0.76, blue: 0.22), Color(.sRGB, red: 1.0, green: 0.50, blue: 0.20), Color(.sRGB, red: 0.95, green: 0.24, blue: 0.24)],
                                      startPoint: .leading, endPoint: .trailing)
 
+    static func symbol(_ size: CGFloat, _ weight: Font.Weight) -> Font { .system(size: letters(size), weight: weight) }
+    /// An iPad is held further away than a Mac's window is looked at.
+    static func letters(_ size: CGFloat) -> CGFloat { Device.touch ? size * 1.2 : size }
+
     static func text(_ size: CGFloat = 12.5) -> Font {
-        Str.japanese ? .custom("HiraMaruProN-W4", fixedSize: size) : .system(size: size, weight: .medium, design: .rounded)
+        Str.japanese ? .custom("HiraMaruProN-W4", fixedSize: letters(size)) : .system(size: letters(size), weight: .medium, design: .rounded)
     }
     static func title(_ size: CGFloat = 14) -> Font {
-        Str.japanese ? .custom("HiraMaruProN-W4", fixedSize: size) : .system(size: size, weight: .semibold, design: .rounded)
+        Str.japanese ? .custom("HiraMaruProN-W4", fixedSize: letters(size)) : .system(size: letters(size), weight: .semibold, design: .rounded)
     }
-    static func digits(_ size: CGFloat = 12.5) -> Font { .system(size: size, weight: .medium, design: .rounded).monospacedDigit() }
+    static func digits(_ size: CGFloat = 12.5) -> Font { .system(size: letters(size), weight: .medium, design: .rounded).monospacedDigit() }
 }
 
 /// Content that is as tall as it needs to be, and scrolls when there is less room. It fades out where it goes on.
@@ -100,12 +100,17 @@ struct SoftButton: ButtonStyle {
 struct IconButton: View {
     let symbol: String
     let title: String
+    var on = false
     let action: () -> Void
+    /// The size of a fingertip, or of what a pointer needs.
+    static let size = Device.touch ? CGSize(width: 44, height: 42) : CGSize(width: 28, height: 26)
+    static func face(_ symbol: String, _ color: Color = Theme.soft) -> some View {
+        Image(systemName: symbol).font(.system(size: Device.touch ? 17 : 12.5, weight: .medium)).foregroundStyle(color).frame(width: size.width, height: size.height)
+    }
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.soft).frame(width: 28, height: 26)
-        }
-        .buttonStyle(SoftButton(radius: 8))
+        Button(action: action) { IconButton.face(symbol, on ? Theme.ink : Theme.soft) }
+        .buttonStyle(SoftButton(radius: Device.touch ? 12 : 8, on: on))
+        .accessibilityAddTraits(on ? .isSelected : [])
         .help(title)
         .accessibilityLabel(title)
     }
@@ -124,6 +129,10 @@ private struct SliderTrack<Content: View>: View {
     @State private var active = false
     /// Where in the knob it was grabbed, so it does not jump.
     @State private var offset: CGFloat = 0
+    /// Goes back by itself, also when a list that scrolls takes the finger away.
+    @GestureState private var held = false
+
+    private func finish() { if active { active = false; editing(false) } }
 
     var body: some View {
         GeometryReader { geo in
@@ -133,9 +142,12 @@ private struct SliderTrack<Content: View>: View {
             content(x, geo.size.width, active)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
+                // a finger that only wants to scroll past must not change anything
+                .gesture(DragGesture(minimumDistance: Device.touch ? 6 : 0)
+                    .updating($held) { _, on, _ in on = true }
                     .onChanged { g in
                         if !active {
+                            if Device.touch && abs(g.translation.height) > abs(g.translation.width) { return }
                             active = true
                             offset = abs(g.startLocation.x - x) <= knob / 2 ? g.startLocation.x - x : 0
                             editing(true)
@@ -145,7 +157,8 @@ private struct SliderTrack<Content: View>: View {
                         let t = Double((g.location.x - offset - knob / 2) / w)
                         value = range.lowerBound + min(max(t, 0), 1) * (range.upperBound - range.lowerBound)
                     }
-                    .onEnded { _ in active = false; editing(false) })
+                    .onEnded { _ in finish() })
+                .onChange(of: held) { _, on in if !on { finish() } }
         }
         .accessibilityElement()
         .accessibilityLabel(title)
@@ -164,20 +177,21 @@ struct SlimSlider: View {
     let range: ClosedRange<Double>
     let title: String
     let editing: (Bool) -> Void
+    private let knob: CGFloat = Device.touch ? 24 : 16
     var body: some View {
-        SliderTrack(value: $value, range: range, knob: 16, title: title, editing: editing) { x, w, active in
+        SliderTrack(value: $value, range: range, knob: knob, title: title, editing: editing) { x, w, active in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track).frame(height: 4)
                 Capsule().fill(Theme.ink.opacity(0.78)).frame(width: max(x, 4), height: 4)
-                Circle().fill(.white).frame(width: 16, height: 16)
+                Circle().fill(.white).frame(width: knob, height: knob)
                     .overlay(Circle().strokeBorder(.black.opacity(0.10), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.22), radius: 2.5, y: 1)
                     .scaleEffect(active ? 1.15 : 1)
-                    .offset(x: x - 8)
+                    .offset(x: x - knob / 2)
                     .animation(.easeOut(duration: 0.12), value: active)
             }
         }
-        .frame(height: 20)
+        .frame(height: Device.touch ? 36 : 20)
     }
 }
 
@@ -214,7 +228,7 @@ struct MeltSlider: View {
     let editing: (Bool) -> Void
     @State private var trail: CGFloat?
     @SwiftUI.Environment(\.accessibilityReduceMotion) private var still
-    private let knob: CGFloat = 30
+    private let knob: CGFloat = pt(30)
 
     var body: some View {
         SliderTrack(value: $value, range: range, knob: knob, title: title, editing: editing) { x, w, active in
@@ -230,7 +244,7 @@ struct MeltSlider: View {
             .onAppear { trail = x }
             .onChange(of: x) { _, new in withAnimation(.spring(response: 0.42, dampingFraction: 0.52)) { trail = new } }
         }
-        .frame(height: 40)
+        .frame(height: pt(40))
     }
 }
 
@@ -247,11 +261,12 @@ struct NumberField: View {
             .multilineTextAlignment(.trailing)
             .font(Theme.digits())
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 6).padding(.vertical, 3)
-            .frame(width: width)
+            .numberKeys()
+            .padding(.horizontal, 6).padding(.vertical, pt(3))
+            .frame(width: pt(width))
             .background(focused || over ? Theme.well : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.heat, lineWidth: focused ? 1.5 : 0))
             .onHover { over = $0 }
-            .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
+            .onSubmit { focused = false }
     }
 }

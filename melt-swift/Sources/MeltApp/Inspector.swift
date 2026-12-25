@@ -1,6 +1,5 @@
 // Right side, only while something is selected. Controls that would do nothing are left out.
 import SwiftUI
-import AppKit
 import MeltCore
 import simd
 
@@ -60,9 +59,12 @@ struct Inspector: View {
     }
     private func set(_ body: (inout Shape) -> Void) { model.editor.updateSelected(body) }
 
+    /// Set where it lies at the bottom and may be as wide as there is room.
+    var wide = false
+
     var body: some View {
         FitScroll { content }
-        .frame(width: 252)
+        .frame(minWidth: wide ? 0 : Layout.inspector, maxWidth: wide ? 480 : Layout.inspector)
         .card()
     }
 
@@ -72,12 +74,13 @@ struct Inspector: View {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 6) {
                     ShapePicture(kind: s.kind, color: s.material.color).frame(width: 34, height: 34)
-                    Text(title(s)).font(Theme.title(15)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(title(s)).font(Theme.title(15)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     IconButton(symbol: "plus.square.on.square", title: Str.duplicate) { model.duplicate() }
                     IconButton(symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right", title: Str.mirror) { model.mirror() }
                     IconButton(symbol: "trash", title: Str.delete) { model.delete() }
                 }
+                if Device.touch { handles }
                 opSwitch
                 colors(s)
                 Rectangle().fill(Theme.track).frame(height: 1).padding(.vertical, 1)
@@ -101,6 +104,27 @@ struct Inspector: View {
         return max(min(h.x, h.y, h.z).rounded(), 2)
     }
 
+    /// Which handles are shown: on the Mac that is a key.
+    private var handles: some View {
+        HStack(spacing: 2) {
+            ForEach([GizmoTool.all, .move, .turn, .size], id: \.self) { t in
+                let on = model.tool == t
+                Button { model.tool = t } label: {
+                    Image(systemName: t == .all ? "move.3d" : t == .move ? "arrow.up.and.down.and.arrow.left.and.right" : t == .turn ? "rotate.3d" : "scale.3d")
+                        .font(Theme.symbol(13.5, .medium)).foregroundStyle(on ? Theme.onInk : Theme.ink)
+                        .frame(maxWidth: .infinity).frame(height: pt(28))
+                        .background(on ? Theme.ink : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Str.handles + ": " + Str.tool(t))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private var opSwitch: some View {
         HStack(spacing: 2) {
             opButton(Str.add, "plus", .Add)
@@ -116,11 +140,11 @@ struct Inspector: View {
             set { $0.op = op }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+                Image(systemName: symbol).font(Theme.symbol(11, .bold))
                 Text(title).font(Theme.text())
             }
             .foregroundStyle(on ? Theme.onInk : Theme.ink)
-            .frame(maxWidth: .infinity).frame(height: 28)
+            .frame(maxWidth: .infinity).frame(height: pt(28))
             .background(on ? Theme.ink : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -138,10 +162,10 @@ struct Inspector: View {
                     model.settle()
                     set { $0.material.color = c }
                 } label: {
-                    Circle().fill(swift(c)).frame(width: 25, height: 25)
+                    Circle().fill(swift(c)).frame(width: pt(25), height: pt(25))
                         .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 1))
                         .overlay(Circle().strokeBorder(Theme.ink, lineWidth: on ? 2 : 0).padding(-4))
-                        .frame(width: 34, height: 33)
+                        .frame(width: pt(34), height: pt(33))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -149,18 +173,16 @@ struct Inspector: View {
             }
             // the system colour well, dressed as one more swatch
             ZStack {
-                Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)).frame(width: 25, height: 25)
-                Circle().fill(.white).frame(width: 11, height: 11)
+                Circle().fill(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)).frame(width: pt(25), height: pt(25))
+                Circle().fill(.white).frame(width: pt(11), height: pt(11))
                 ColorPicker("", selection: Binding(get: { swift(s.material.color) }, set: { color in
-                    guard let n = NSColor(color).usingColorSpace(.sRGB) else { return }
-                    let v = V3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
-                    if len(v - s.material.color) > 0.002 { model.coalesce { set { $0.material.color = v } } }
+                    if let v = color.rgb, len(v - s.material.color) > 0.002 { model.coalesce { set { $0.material.color = v } } }
                 }), supportsOpacity: false)
                 .labelsHidden()
                 .opacity(0.02)
-                .frame(width: 34, height: 33).clipped()
+                .frame(width: pt(34), height: pt(33)).clipped()
             }
-            .frame(width: 34, height: 33)
+            .frame(width: pt(34), height: pt(33))
             .help(Str.otherColor)
         }
     }
@@ -186,7 +208,7 @@ struct Inspector: View {
             Toggle(isOn: Binding(get: { s.params[i] > 0.5 }, set: { on in model.settle(); set { $0.params[i] = on ? 1 : 0 } })) {
                 HStack { Text(Str.dimension(name)).font(Theme.text()).foregroundStyle(Theme.soft); Spacer() }
             }
-            .toggleStyle(.switch).controlSize(.small).tint(Theme.heat)
+            .toggleStyle(.switch).controlSize(Device.touch ? .regular : .small).tint(Theme.heat)
         } else {
             let (range, step): (ClosedRange<Float>, Float) =
                 name == "Sides" || name == "Points" ? (3...12, 1) : name == "Inner ratio" ? (0.1...0.9, 0.01)
@@ -201,9 +223,9 @@ struct Inspector: View {
             HStack {
                 Text(Str.details).font(Theme.text()).foregroundStyle(Theme.ink)
                 Spacer()
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.soft).rotationEffect(.degrees(showMore ? 180 : 0))
+                Image(systemName: "chevron.down").font(Theme.symbol(10, .bold)).foregroundStyle(Theme.soft).rotationEffect(.degrees(showMore ? 180 : 0))
             }
-            .padding(.horizontal, 8).frame(height: 28)
+            .padding(.horizontal, 8).frame(height: Device.touch ? 42 : 28)
         }
         .buttonStyle(SoftButton(radius: 9))
         .padding(.horizontal, -8)
